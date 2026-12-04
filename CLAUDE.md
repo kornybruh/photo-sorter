@@ -79,6 +79,11 @@ apps/event-photo-sorter/
         │                    loaded for modal mechanics/utilities but re-skinned
         │                    through its --bs-* variables. Icons are an inline
         │                    SVG sprite in index.html (`#i-*`), not an icon font.
+        │                    Sorting screen has 3 layouts on #layoutFlex
+        │                    (switched from the sidebar, saved in localStorage
+        │                    `layout`): .layout-panel (default -- photo center,
+        │                    categories in a resizable right panel), .layout-top
+        │                    and .layout-bottom (horizontal category strip).
         └── js/app.js           All frontend behavior. Single global script,
                               no bundler/framework -- Bootstrap 5 + vanilla JS.
 ```

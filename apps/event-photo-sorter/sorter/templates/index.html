@@ -81,7 +81,7 @@
       </button>
       <button class="nav-link" onclick="toggleLayout()" title="Switch layout (preview & categories)">
         <svg class="ico"><use href="#i-layout"/></svg><span class="nav-text">Layout</span>
-        <span class="nav-meta" id="layoutLabel">Top</span>
+        <span class="nav-meta" id="layoutLabel">Panel</span>
       </button>
 
       <div class="nav-label">Event</div>
@@ -131,6 +131,7 @@
       </div>
       <div class="top-nav-actions">
         <span id="myProgressBadge" class="top-pill d-none"></span>
+        <span id="progressBarPct" class="top-pill mono" title="Whole event progress"></span>
         <span id="sessionTimer" class="top-pill mono" title="Time since you opened this page">00:00:00</span>
         <span class="system-status-pill" role="status" aria-live="polite">
           <span class="pulse-dot"></span><span id="statusBar">Ready</span>
@@ -143,60 +144,31 @@
     </div>
 
     <div class="workspace">
-      <div class="page-head">
-        <div>
-          <h1 id="pageTitle">Sort photos</h1>
-          <p id="pageSub">Click a category to file the current photo. Drag the photo onto a card works too.</p>
-        </div>
-        <span id="progressBarPct" class="page-stat mono"></span>
-      </div>
+      <div id="layoutFlex" class="layout-panel">
 
-      <div id="layoutFlex">
-        <div id="categoryZone">
-          <div class="zone-card">
-            <div class="zone-head">
-              <span class="zone-title">Categories <small id="catCount"></small></span>
-              <div class="toolbar">
-                <button class="btn btn-primary btn-sm" onclick="customCategory()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>New category</button>
-                <button class="btn btn-secondary btn-sm" onclick="skip()"><svg class="ico ico-sm"><use href="#i-skip"/></svg>Skip</button>
-                <button class="btn btn-secondary btn-sm" onclick="undo()"><svg class="ico ico-sm"><use href="#i-undo"/></svg>Undo</button>
-                <button class="btn btn-ghost btn-sm" onclick="syncFromDisk()" title="Reconcile with what's on disk"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Sync</button>
-                <button id="clearAllBtn" class="btn btn-danger-ghost btn-sm d-none" onclick="clearAll()"><svg class="ico ico-sm"><use href="#i-trash"/></svg>Clear all</button>
+        <!-- ===== stage: the photo (or bulk grid) + actions ===== -->
+        <section id="stage">
+          <div id="previewZone">
+            <div id="singleView">
+              <div id="photoWrap">
+                <img id="photo" src="" alt="" draggable="true" onclick="openLightbox()">
+                <div id="doneMsg" class="empty-state d-none">
+                  <span class="empty-icon"><svg class="ico ico-lg"><use href="#i-check"/></svg></span>
+                  <div class="empty-title">All photos reviewed</div>
+                  <div class="empty-sub">Nothing left in your section. Nice work.</div>
+                </div>
+                <div class="photo-zoom-controls">
+                  <button class="icon-btn glass" onclick="event.stopPropagation(); changePhotoSize(-6)" title="Smaller preview"><svg class="ico ico-sm"><use href="#i-minus"/></svg></button>
+                  <button class="icon-btn glass" onclick="event.stopPropagation(); changePhotoSize(6)" title="Bigger preview"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
+                </div>
               </div>
             </div>
-            <div id="stripOuter"></div>
-            <div id="stripResizeHandle" title="Drag to resize the category cards"></div>
-          </div>
-        </div>
 
-        <div id="sideResizeHandle" title="Drag to resize"><svg class="ico ico-xs"><use href="#i-resize-h"/></svg></div>
-
-        <div id="previewZone">
-          <div id="singleView">
-            <div id="photoWrap">
-              <img id="photo" src="" alt="" draggable="true" onclick="openLightbox()">
-              <div id="doneMsg" class="empty-state d-none">
-                <span class="empty-icon"><svg class="ico ico-lg"><use href="#i-check"/></svg></span>
-                <div class="empty-title">All photos reviewed</div>
-                <div class="empty-sub">Nothing left in your section. Nice work.</div>
-              </div>
-              <div class="photo-zoom-controls">
-                <button class="icon-btn glass" onclick="changePhotoSize(-6)" title="Smaller preview"><svg class="ico ico-sm"><use href="#i-minus"/></svg></button>
-                <button class="icon-btn glass" onclick="changePhotoSize(6)" title="Bigger preview"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
-              </div>
-            </div>
-            <div id="photoDetails"></div>
-          </div>
-
-          <div id="bulkView" class="d-none">
-            <div class="zone-card">
-              <div class="zone-head">
-                <span class="zone-title">Bulk select <small>click or press-and-drag to select</small></span>
-                <span id="bulkSelectedCount" class="chip chip-accent">0 selected</span>
-              </div>
+            <div id="bulkView" class="d-none">
               <div class="bulk-bar">
+                <span id="bulkSelectedCount" class="chip chip-accent">0 selected</span>
                 <select id="bulkCategorySelect" class="form-select form-select-sm"></select>
-                <button class="btn btn-primary btn-sm" onclick="bulkAssignSelected()"><svg class="ico ico-sm"><use href="#i-check-all"/></svg>Assign selected</button>
+                <button class="btn btn-primary btn-sm" onclick="bulkAssignSelected()"><svg class="ico ico-sm"><use href="#i-check-all"/></svg>Assign</button>
                 <button class="btn btn-secondary btn-sm" onclick="deselectAllBulk()"><svg class="ico ico-sm"><use href="#i-x"/></svg>Deselect</button>
                 <button class="btn btn-ghost btn-sm" onclick="loadBulkGrid()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Refresh</button>
                 <span class="bulk-bar-spacer"></span>
@@ -204,10 +176,40 @@
                 <button class="icon-btn" onclick="changeBulkThumbSize(20)" title="Bigger thumbnails"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
               </div>
               <div id="bulkGrid"></div>
+              <div id="bulkSelectionBox"></div>
             </div>
-            <div id="bulkSelectionBox"></div>
           </div>
-        </div>
+
+          <div class="action-bar toolbar">
+            <div class="action-hint">
+              <span class="action-mode" id="stageTitle">One by one</span>
+              <span class="action-sub" id="stageHint">Click a category, or drag the photo onto one</span>
+            </div>
+            <div class="action-btns">
+              <button class="btn btn-secondary btn-sm" onclick="skip()"><svg class="ico ico-sm"><use href="#i-skip"/></svg>Skip</button>
+              <button class="btn btn-secondary btn-sm" onclick="undo()"><svg class="ico ico-sm"><use href="#i-undo"/></svg>Undo</button>
+              <span class="action-sep"></span>
+              <button class="btn btn-ghost btn-sm" onclick="syncFromDisk()" title="Reconcile with what's on disk"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Sync</button>
+              <button id="clearAllBtn" class="btn btn-danger-ghost btn-sm d-none" onclick="clearAll()"><svg class="ico ico-sm"><use href="#i-trash"/></svg>Clear all</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="sideResizeHandle" title="Drag to resize the panel"></div>
+
+        <!-- ===== categories panel ===== -->
+        <aside id="categoryZone" aria-label="Categories">
+          <div class="panel-head toolbar">
+            <span class="zone-title">Categories <small id="catCount"></small></span>
+            <button class="btn btn-primary btn-sm" onclick="customCategory()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>New</button>
+          </div>
+          <div id="stripOuter"></div>
+          <div id="stripResizeHandle" title="Drag to resize the category thumbnails"></div>
+          <div class="panel-info">
+            <div class="panel-info-title">Photo info</div>
+            <div id="photoDetails"></div>
+          </div>
+        </aside>
       </div>
     </div>
   </main>
@@ -400,9 +402,9 @@
         <ul class="help-list">
           <li>The photo on screen is the one you're deciding right now. Click it to view full-size, or drag it onto
               a category card to file it.</li>
-          <li><b>New category</b> makes any category you want — e.g. "people_1" for a person slot, "atmosphere" for
+          <li><b>New</b> (top of the categories panel) makes any category you want — e.g. "people_1" for a person slot, "atmosphere" for
               venue/no-people shots, or anything else.</li>
-          <li>Every category is a card in the strip: click it to file the current photo there (hover to preview it
+          <li>Every category shows up in the categories panel: click it to file the current photo there (hover to preview it
               bigger first). The folder icon opens it in Explorer, the pencil renames it, the trash sends every
               photo in it back to unsorted.</li>
           <li><b>Bulk select</b> in the sidebar lets you pick several photos at once and file them together — good for
@@ -415,6 +417,8 @@
           <li>Multiple people can sort at once from different devices on the same WiFi — the host sets "how many
               people" once, everyone else who opens the link gets a player number automatically. <b>Players</b>
               shows everyone's progress live.</li>
+          <li><b>Layout</b> in the sidebar switches between the categories panel on the right (default), or a
+              strip of categories above / below the photo. Drag the panel's left edge to make it wider.</li>
           <li>To sort a different event, pick a different folder from Settings — sorted output and progress live
               inside whichever folder you point it at.</li>
         </ul>

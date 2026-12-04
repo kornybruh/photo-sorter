@@ -155,36 +155,29 @@ function changePhotoSize(delta) {
 }
 applyPhotoSize(parseInt(localStorage.getItem('photoH'), 10) || 58);
 
-// ---------- layout toggle: category strip above or below the preview ----------
-const LAYOUT_MODES = ['normal', 'swapped', 'side'];  // category/top, preview/top, side-by-side
+// ---------- layout switcher ----------
+// panel:  photo in the middle, categories in a right-hand panel (default)
+// top:    categories strip above the photo
+// bottom: categories strip below the photo
+const LAYOUT_MODES = ['panel', 'top', 'bottom'];
+const LAYOUT_LABELS = {panel: 'Panel', top: 'Top', bottom: 'Bottom'};
 function applyLayout(mode) {
-  if (!LAYOUT_MODES.includes(mode)) mode = 'normal';
+  if (!LAYOUT_MODES.includes(mode)) mode = 'panel';
   const el = document.getElementById('layoutFlex');
-  el.classList.remove('layout-swapped', 'layout-side');
-  if (mode === 'swapped') el.classList.add('layout-swapped');
-  if (mode === 'side') el.classList.add('layout-side');
-  localStorage.setItem('layoutMode', mode);
-  document.getElementById('layoutLabel').textContent = {normal: 'Top', swapped: 'Bottom', side: 'Side'}[mode];
-
-  // bulk mode's grid needs more room than the side-by-side split gives the
-  // preview pane -- keep it off the table in that layout, and back out of
-  // it automatically if you were already in bulk mode when you switched
-  const bulkBtn = document.getElementById('bulkModeBtn');
-  const sideActive = mode === 'side';
-  bulkBtn.disabled = sideActive;
-  bulkBtn.classList.toggle('d-none', sideActive);
-  if (sideActive && typeof bulkMode !== 'undefined' && bulkMode) {
-    toggleBulkMode();
-  }
+  el.classList.remove(...LAYOUT_MODES.map(m => 'layout-' + m));
+  el.classList.add('layout-' + mode);
+  localStorage.setItem('layout', mode);
+  document.getElementById('layoutLabel').textContent = LAYOUT_LABELS[mode];
 }
 function toggleLayout() {
-  const cur = localStorage.getItem('layoutMode') || 'normal';
+  const cur = localStorage.getItem('layout') || 'panel';
   const next = LAYOUT_MODES[(LAYOUT_MODES.indexOf(cur) + 1) % LAYOUT_MODES.length];
   applyLayout(next);
-  const labels = {normal: 'Category on top', swapped: 'Preview on top', side: 'Side by side (picture left, categories right)'};
+  const labels = {panel: 'categories panel on the right', top: 'categories above the photo', bottom: 'categories below the photo'};
   setStatus(`Layout: ${labels[next]}`);
 }
-applyLayout(localStorage.getItem('layoutMode') || 'normal');
+// stored under a new key on purpose, so everyone lands on the new panel layout once
+applyLayout(localStorage.getItem('layout') || 'panel');
 
 // ---------- resizable bulk-mode thumbnails (+/- buttons) ----------
 function applyBulkThumbSize(w) {
@@ -200,15 +193,16 @@ function changeBulkThumbSize(delta) {
 }
 applyBulkThumbSize(parseInt(localStorage.getItem('bulkThumbW'), 10) || 110);
 
-// ---------- resizable side-by-side split (drag the vertical handle left/right) ----------
-function applySideSplit(pct) {
-  pct = Math.max(25, Math.min(75, pct));
-  document.documentElement.style.setProperty('--side-split', pct + '%');
-  localStorage.setItem('sideSplit', pct);
+// ---------- resizable categories panel (drag its left edge) ----------
+function applyPanelWidth(px) {
+  px = Math.max(240, Math.min(Math.max(320, window.innerWidth * 0.5), px));
+  document.documentElement.style.setProperty('--panel-w', px + 'px');
+  localStorage.setItem('panelW', px);
 }
 
 function initSideResize() {
-  applySideSplit(parseInt(localStorage.getItem('sideSplit'), 10) || 60);
+  const saved = parseInt(localStorage.getItem('panelW'), 10);
+  if (Number.isFinite(saved)) applyPanelWidth(saved);
 
   const handle = document.getElementById('sideResizeHandle');
   const flexEl = document.getElementById('layoutFlex');
@@ -219,18 +213,20 @@ function initSideResize() {
   function onStart(e) {
     dragging = true;
     handle.classList.add('dragging-active');
+    document.body.style.cursor = 'ew-resize';
     e.preventDefault();
   }
   function onMove(e) {
     if (!dragging) return;
     const rect = flexEl.getBoundingClientRect();
-    const pct = ((pointerX(e) - rect.left) / rect.width) * 100;
-    applySideSplit(pct);
+    applyPanelWidth(rect.right - pointerX(e));
     e.preventDefault();
   }
   function onEnd() {
+    if (!dragging) return;
     dragging = false;
     handle.classList.remove('dragging-active');
+    document.body.style.cursor = '';
   }
 
   handle.addEventListener('mousedown', onStart);
@@ -508,7 +504,7 @@ function setStatus(text, sticky) {
 function updateProgressBar(reviewed, total) {
   const pct = total ? Math.round((reviewed / total) * 100) : 0;
   document.getElementById('progressBarFill').style.width = pct + '%';
-  document.getElementById('progressBarPct').innerHTML = `<b>${reviewed}</b> / ${total} reviewed &middot; ${pct}%`;
+  document.getElementById('progressBarPct').textContent = `${reviewed}/${total} · ${pct}%`;
   document.getElementById('sideEventFill').style.width = pct + '%';
   document.getElementById('sideEventVal').textContent = pct + '%';
 }
@@ -649,7 +645,7 @@ function renderStrip(categories) {
   document.getElementById('catCount').textContent = categories.length ? categories.length : '';
   if (!categories.length) {
     if (stripOrderCache.length !== 0 || !outer.children.length) {
-      outer.innerHTML = '<div class="strip-empty">No categories yet — hit <b>New category</b> to make your first one.</div>';
+      outer.innerHTML = '<div class="strip-empty">No categories yet — hit <b>New</b> to make your first one.</div>';
     }
     stripOrderCache = [];
     stripState = {};
@@ -710,9 +706,15 @@ function showHoverPreview(thumbFile, e) {
   positionHoverPreview(e);
 }
 function positionHoverPreview(e) {
+  // flip to the cursor's left / top when it would run off-screen -- the
+  // categories panel sits on the right edge, so this matters a lot there
   const box = document.getElementById('hoverPreview');
-  box.style.left = (e.clientX + 20) + 'px';
-  box.style.top = (e.clientY + 20) + 'px';
+  const w = box.offsetWidth || 340, h = box.offsetHeight || 340, gap = 20;
+  let x = e.clientX + gap, y = e.clientY + gap;
+  if (x + w > window.innerWidth - 8) x = e.clientX - gap - w;
+  if (y + h > window.innerHeight - 8) y = window.innerHeight - 8 - h;
+  box.style.left = Math.max(8, x) + 'px';
+  box.style.top = Math.max(8, y) + 'px';
 }
 function hideHoverPreview() {
   document.getElementById('hoverPreview').style.display = 'none';
@@ -813,14 +815,13 @@ function toggleBulkMode() {
   document.getElementById('bulkView').classList.toggle('d-none', !bulkMode);
   document.getElementById('singleModeBtn').classList.toggle('active', !bulkMode);
   document.getElementById('bulkModeBtn').classList.toggle('active', bulkMode);
-  document.getElementById('pageTitle').textContent = bulkMode ? 'Bulk select' : 'Sort photos';
-  document.getElementById('pageSub').textContent = bulkMode
-    ? 'Select photos below, then click a category card to file them all at once.'
-    : 'Click a category to file the current photo. Drag the photo onto a card works too.';
+  document.getElementById('stageTitle').textContent = bulkMode ? 'Bulk select' : 'One by one';
+  document.getElementById('stageHint').textContent = bulkMode
+    ? 'Tap or press-and-drag to select, then click a category'
+    : 'Click a category, or drag the photo onto one';
   if (bulkMode) loadBulkGrid();
 }
 function setBulkMode(on) {
-  if (on && document.getElementById('bulkModeBtn').disabled) return;
   if (bulkMode !== on) toggleBulkMode();
 }
 
@@ -913,12 +914,15 @@ function setupBulkDragSelect() {
     const thumb = e.target.closest('.bulk-thumb');
     if (!thumb) return;
     startX = e.clientX; startY = e.clientY;
-    activePointerId = e.pointerId;
-    // keep every event for this finger/cursor routed to the grid even once
-    // it strays outside the grid's box -- without this, dragging near the
-    // edge hands control back to the browser and it starts scrolling again
-    try { grid.setPointerCapture(e.pointerId); } catch (err) {}
+    const pointerId = e.pointerId;
     pressTimer = setTimeout(() => {
+      // only capture once a long-press drag actually starts: keeps every
+      // event for this finger/cursor routed to the grid even once it strays
+      // outside the grid's box (otherwise dragging near the edge hands
+      // control back to the browser and it starts scrolling again). Capturing
+      // on pointerdown instead made Chrome retarget the plain click to the
+      // grid, so a quick tap on a thumbnail never selected it.
+      try { grid.setPointerCapture(pointerId); activePointerId = pointerId; } catch (err) {}
       dragging = true;
       dragMode = bulkSelected.has(thumb.dataset.fname) ? 'remove' : 'add';
       dragStartSelection = new Set(bulkSelected);
