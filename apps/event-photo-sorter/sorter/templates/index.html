@@ -3,128 +3,229 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Event Photo Sorter</title>
+<meta name="color-scheme" content="dark light">
+<title>Photo Sorter</title>
 <script>
+// paint the saved theme before first render so the page doesn't flash
 (function () {
-  var saved = localStorage.getItem('theme');
-  var theme = saved || ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light');
-  document.documentElement.setAttribute('data-bs-theme', theme);
+  var t = localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', t);
+  document.documentElement.setAttribute('data-bs-theme', t);
 })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body class="p-3">
-<div class="container-fluid">
-  <div id="stickyTop">
-    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-      <h4 class="m-0"><i class="bi bi-images"></i> Event Photo Sorter</h4>
-      <div class="d-flex align-items-center gap-2">
-        <span id="sectionBadge" class="badge text-bg-dark badge-progress d-none"></span>
-        <span id="myProgressBadge" class="badge text-bg-info badge-progress d-none"></span>
-        <span id="sessionTimer" class="badge text-bg-dark badge-progress" title="Time since you opened this page"><i class="bi bi-stopwatch"></i> 00:00:00</span>
-        <button id="multiplayerBtn" class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#multiplayerModal" title="Multiplayer progress">
-          <i class="bi bi-people-fill"></i>
-        </button>
-        <button id="bulkModeBtn" class="btn btn-sm btn-outline-light" onclick="toggleBulkMode()" title="Bulk select mode">
-          <i class="bi bi-grid-3x3-gap"></i>
-        </button>
-        <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Settings">
-          <i class="bi bi-gear"></i>
-        </button>
-        <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#helpModal" title="Help">
-          <i class="bi bi-question-circle"></i>
-        </button>
-        <button class="btn btn-sm btn-outline-light" onclick="toggleTheme()" title="Toggle light/dark theme">
-          <i class="bi bi-moon-stars" id="themeIcon"></i>
+<body>
+<!-- Icon set: 24px grid, 1.75 stroke, round caps -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-brand" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5 16 11l-7.5 8"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+  <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 11h17M11 11v8.5"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 6M17 14.4c1.9.5 3.1 2.1 3.5 4.6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.4 2.2-2.4 3.7M12 16.75v.01"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 0 1-13.1 5"/><path d="M4.5 12a7.5 7.5 0 0 1 13.1-5"/><path d="M17.75 3.5V7.25H14M6.25 20.5v-3.75H10"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 6.5v11l8-5.5z"/><path d="M18 6v12"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4.5 9.5 9 5"/><path d="M4.5 9.5h10a5 5 0 0 1 0 10H11"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 11v6M14 11v6M6 7l.9 11.2A2 2 0 0 0 8.9 20h6.2a2 2 0 0 0 2-1.8L18 7M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2a2 2 0 0 1 1.5.7l1.1 1.3H18a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17z"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M15.5 5.5l3 3L8.5 18.5 4.5 19.5l1-4z"/><path d="M13.5 7.5l3 3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-check-all" viewBox="0 0 24 24"><path d="m2.5 12.5 4.5 4.5 9-9.5M12 16.5l.5.5 9-9.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-ratio" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M7 9.5v-1h2.5M17 14.5v1h-2.5"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3.5" y="12" width="17" height="7" rx="2"/><path d="M5 12l2.2-6.2A1.5 1.5 0 0 1 8.6 5h6.8a1.5 1.5 0 0 1 1.4.8L19 12M16.5 15.5h.01"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.3"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.6M14.5 10.6A10 10 0 0 1 19 13M2 9.5a15 15 0 0 1 4.4-2.8M11 5.5a15 15 0 0 1 11 4M12 20h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.3 2.9 17.2A2 2 0 0 0 4.6 20h14.8a2 2 0 0 0 1.7-2.8L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 16.75v.01"/></symbol>
+  <symbol id="i-user-x" viewBox="0 0 24 24"><circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 19.5c.7-3.2 3.3-5 6.5-5 1.4 0 2.7.3 3.8 1M16 14l5 5M21 14l-5 5"/></symbol>
+  <symbol id="i-user-check" viewBox="0 0 24 24"><circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 19.5c.7-3.2 3.3-5 6.5-5 1.4 0 2.7.3 3.8 1M15.5 17l2 2 4-4.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c.7-3.2 3.3-5 6.5-5s5.8 1.8 6.5 5"/></symbol>
+  <symbol id="i-broadcast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></symbol>
+  <symbol id="i-resize-h" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol>
+</svg>
+
+<div class="app-layout" id="appLayout">
+  <!-- ============================== SIDEBAR ============================== -->
+  <aside class="sidebar" aria-label="Primary">
+    <div class="sidebar-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><svg class="ico"><use href="#i-brand"/></svg></span>
+        <span class="brand-title">Photo<span>Sorter</span></span>
+      </div>
+      <button class="icon-btn sidebar-toggle" onclick="toggleSidebar()" title="Collapse sidebar" aria-label="Toggle sidebar">
+        <svg class="ico ico-sm"><use href="#i-chevron-left"/></svg>
+      </button>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Sections">
+      <div class="nav-label">Sort</div>
+      <button class="nav-link active" id="singleModeBtn" onclick="setBulkMode(false)" title="One photo at a time">
+        <svg class="ico"><use href="#i-image"/></svg><span class="nav-text">One by one</span>
+      </button>
+      <button class="nav-link" id="bulkModeBtn" onclick="setBulkMode(true)" title="Bulk select mode">
+        <svg class="ico"><use href="#i-grid"/></svg><span class="nav-text">Bulk select</span>
+      </button>
+      <button class="nav-link" onclick="toggleLayout()" title="Switch layout (preview & categories)">
+        <svg class="ico"><use href="#i-layout"/></svg><span class="nav-text">Layout</span>
+        <span class="nav-meta" id="layoutLabel">Top</span>
+      </button>
+
+      <div class="nav-label">Event</div>
+      <button class="nav-link" id="multiplayerBtn" data-bs-toggle="modal" data-bs-target="#multiplayerModal" title="Multiplayer progress">
+        <svg class="ico"><use href="#i-users"/></svg><span class="nav-text">Players</span>
+        <span id="sectionBadge" class="nav-meta accent d-none"></span>
+      </button>
+      <button class="nav-link" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Settings">
+        <svg class="ico"><use href="#i-gear"/></svg><span class="nav-text">Settings</span>
+      </button>
+      <button class="nav-link" data-bs-toggle="modal" data-bs-target="#helpModal" title="Help">
+        <svg class="ico"><use href="#i-help"/></svg><span class="nav-text">Help</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sys-meters">
+        <div class="sys-meter" title="Whole event">
+          <span class="sys-meter-label">Event</span>
+          <div class="sys-meter-track"><div class="sys-meter-fill" id="sideEventFill"></div></div>
+          <span class="sys-meter-val" id="sideEventVal">–</span>
+        </div>
+        <div class="sys-meter d-none" id="sideMineRow" title="Your section">
+          <span class="sys-meter-label">Mine</span>
+          <div class="sys-meter-track"><div class="sys-meter-fill accent" id="sideMineFill"></div></div>
+          <span class="sys-meter-val" id="sideMineVal">–</span>
+        </div>
+      </div>
+      <div class="footer-row">
+        <span class="server-status" title="Connection to the host">
+          <span class="status-dot online" id="connDot"></span><span class="server-text" id="connText">Online</span>
+        </span>
+        <button class="footer-link" onclick="toggleTheme()" title="Toggle light/dark theme">
+          <svg class="ico ico-sm"><use id="themeIcon" href="#i-sun"/></svg><span class="footer-link-text" id="themeText">Light</span>
         </button>
       </div>
     </div>
+  </aside>
 
-    <div id="progressBarWrap" class="mb-3">
+  <!-- ============================== MAIN ============================== -->
+  <main class="main-content" id="main">
+    <header class="navbar-top">
+      <div class="breadcrumbs">
+        <span class="crumb-dim" id="crumbFolder">event</span>
+        <span class="crumb-slash">/</span>
+        <span class="crumb-current" id="crumbFile">—</span>
+      </div>
+      <div class="top-nav-actions">
+        <span id="myProgressBadge" class="top-pill d-none"></span>
+        <span id="sessionTimer" class="top-pill mono" title="Time since you opened this page">00:00:00</span>
+        <span class="system-status-pill" role="status" aria-live="polite">
+          <span class="pulse-dot"></span><span id="statusBar">Ready</span>
+        </span>
+      </div>
+    </header>
+
+    <div id="progressBarWrap" title="Whole event progress">
       <div id="progressBarFill" style="width:0%"></div>
-      <span id="progressBarPct"></span>
     </div>
-  </div>
 
-  <div id="layoutFlex">
-    <div id="categoryZone">
-      <div id="stripOuter" class="mb-1"></div>
-      <div id="stripResizeHandle" class="mb-2" title="Drag to resize the category cards"></div>
-
-      <div class="toolbar d-flex flex-wrap gap-2 mb-3">
-        <button class="btn btn-warning" onclick="customCategory()"><i class="bi bi-plus-circle"></i> Custom category...</button>
-        <button class="btn btn-outline-light" onclick="toggleLayout()" title="Switch layout (Preview & Category)">
-          <i class="bi bi-arrow-down-up"></i> Switch layout
-        </button>
-        <button class="btn btn-info" onclick="syncFromDisk()"><i class="bi bi-arrow-repeat"></i> Sync from disk</button>
-        <button class="btn btn-secondary" onclick="skip()"><i class="bi bi-skip-forward"></i> Skip</button>
-        <button class="btn btn-outline-warning" onclick="undo()"><i class="bi bi-arrow-counterclockwise"></i> Undo</button>
-        <button id="clearAllBtn" class="btn btn-danger ms-auto d-none" onclick="clearAll()"><i class="bi bi-trash3"></i> Clear All</button>
+    <div class="workspace">
+      <div class="page-head">
+        <div>
+          <h1 id="pageTitle">Sort photos</h1>
+          <p id="pageSub">Click a category to file the current photo. Drag the photo onto a card works too.</p>
+        </div>
+        <span id="progressBarPct" class="page-stat mono"></span>
       </div>
-    </div>
 
-    <div id="sideResizeHandle" title="Drag to resize"><i class="bi bi-arrow-left-right"></i></div>
-
-    <div id="previewZone">
-      <div id="singleView">
-        <div id="photoWrap" class="mb-2">
-          <img id="photo" src="" alt="" draggable="true" onclick="openLightbox()">
-          <div id="doneMsg" class="text-center text-muted d-none">
-            <i class="bi bi-check2-circle" style="font-size:3rem;"></i>
-            <div class="mt-2 fs-5">All photos reviewed (in your section)!</div>
+      <div id="layoutFlex">
+        <div id="categoryZone">
+          <div class="zone-card">
+            <div class="zone-head">
+              <span class="zone-title">Categories <small id="catCount"></small></span>
+              <div class="toolbar">
+                <button class="btn btn-primary btn-sm" onclick="customCategory()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>New category</button>
+                <button class="btn btn-secondary btn-sm" onclick="skip()"><svg class="ico ico-sm"><use href="#i-skip"/></svg>Skip</button>
+                <button class="btn btn-secondary btn-sm" onclick="undo()"><svg class="ico ico-sm"><use href="#i-undo"/></svg>Undo</button>
+                <button class="btn btn-ghost btn-sm" onclick="syncFromDisk()" title="Reconcile with what's on disk"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Sync</button>
+                <button id="clearAllBtn" class="btn btn-danger-ghost btn-sm d-none" onclick="clearAll()"><svg class="ico ico-sm"><use href="#i-trash"/></svg>Clear all</button>
+              </div>
+            </div>
+            <div id="stripOuter"></div>
+            <div id="stripResizeHandle" title="Drag to resize the category cards"></div>
           </div>
-          <div class="photo-zoom-controls">
-            <button class="btn btn-sm btn-outline-light" onclick="changePhotoSize(-6)" title="Smaller preview"><i class="bi bi-dash-lg"></i></button>
-            <button class="btn btn-sm btn-outline-light" onclick="changePhotoSize(6)" title="Bigger preview"><i class="bi bi-plus-lg"></i></button>
+        </div>
+
+        <div id="sideResizeHandle" title="Drag to resize"><svg class="ico ico-xs"><use href="#i-resize-h"/></svg></div>
+
+        <div id="previewZone">
+          <div id="singleView">
+            <div id="photoWrap">
+              <img id="photo" src="" alt="" draggable="true" onclick="openLightbox()">
+              <div id="doneMsg" class="empty-state d-none">
+                <span class="empty-icon"><svg class="ico ico-lg"><use href="#i-check"/></svg></span>
+                <div class="empty-title">All photos reviewed</div>
+                <div class="empty-sub">Nothing left in your section. Nice work.</div>
+              </div>
+              <div class="photo-zoom-controls">
+                <button class="icon-btn glass" onclick="changePhotoSize(-6)" title="Smaller preview"><svg class="ico ico-sm"><use href="#i-minus"/></svg></button>
+                <button class="icon-btn glass" onclick="changePhotoSize(6)" title="Bigger preview"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
+              </div>
+            </div>
+            <div id="photoDetails"></div>
+          </div>
+
+          <div id="bulkView" class="d-none">
+            <div class="zone-card">
+              <div class="zone-head">
+                <span class="zone-title">Bulk select <small>click or press-and-drag to select</small></span>
+                <span id="bulkSelectedCount" class="chip chip-accent">0 selected</span>
+              </div>
+              <div class="bulk-bar">
+                <select id="bulkCategorySelect" class="form-select form-select-sm"></select>
+                <button class="btn btn-primary btn-sm" onclick="bulkAssignSelected()"><svg class="ico ico-sm"><use href="#i-check-all"/></svg>Assign selected</button>
+                <button class="btn btn-secondary btn-sm" onclick="deselectAllBulk()"><svg class="ico ico-sm"><use href="#i-x"/></svg>Deselect</button>
+                <button class="btn btn-ghost btn-sm" onclick="loadBulkGrid()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Refresh</button>
+                <span class="bulk-bar-spacer"></span>
+                <button class="icon-btn" onclick="changeBulkThumbSize(-20)" title="Smaller thumbnails"><svg class="ico ico-sm"><use href="#i-minus"/></svg></button>
+                <button class="icon-btn" onclick="changeBulkThumbSize(20)" title="Bigger thumbnails"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
+              </div>
+              <div id="bulkGrid"></div>
+            </div>
+            <div id="bulkSelectionBox"></div>
           </div>
         </div>
       </div>
-
-      <div id="bulkView" class="d-none mb-2">
-        <div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
-          <span class="small text-muted">Click photos to select, then either click a category card up top or use the dropdown here:</span>
-          <span id="bulkSelectedCount" class="badge text-bg-info badge-progress">0 selected</span>
-          <select id="bulkCategorySelect" class="form-select form-select-sm" style="width:auto;"></select>
-          <button class="btn btn-sm btn-primary" onclick="bulkAssignSelected()"><i class="bi bi-check2-all"></i> Assign selected</button>
-          <button class="btn btn-sm btn-outline-warning" onclick="deselectAllBulk()"><i class="bi bi-x-circle"></i> Deselect all</button>
-          <button class="btn btn-sm btn-outline-light" onclick="loadBulkGrid()"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
-          <button class="btn btn-sm btn-outline-light" onclick="changeBulkThumbSize(-20)" title="Smaller thumbnails"><i class="bi bi-dash-lg"></i></button>
-          <button class="btn btn-sm btn-outline-light" onclick="changeBulkThumbSize(20)" title="Bigger thumbnails"><i class="bi bi-plus-lg"></i></button>
-        </div>
-        <div id="bulkGrid"></div>
-        <div id="bulkSelectionBox"></div>
-      </div>
-
-      <div id="photoDetails" class="small d-flex flex-wrap gap-2 mb-2"></div>
     </div>
-  </div>
-
-  <div id="statusBar" class="small"></div>
+  </main>
 </div>
 
-<div id="hoverPreview"><img id="hoverPreviewImg" src=""></div>
+<div id="hoverPreview"><img id="hoverPreviewImg" src="" alt=""></div>
 
 <!-- Pick-folder modal: shown until a photo folder is chosen -->
 <div class="modal" id="pickFolderModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog">
-    <div class="modal-content text-center">
-      <div class="modal-header border-0 justify-content-center">
-        <h5 class="modal-title"><i class="bi bi-emoji-smile-fill text-primary"></i> Hi!</h5>
-      </div>
-      <div class="modal-body pb-4">
-        <p>Pick the folder of photos you want to sort. A <code>sorted/</code> folder will be created inside
-          it automatically, and this choice is remembered for next time.</p>
-        <button class="btn btn-primary" onclick="choosePhotoFolder()">
-          <i class="bi bi-folder2-open"></i> Choose Folder
-        </button>
-        <div id="pickFolderStatus" class="small text-muted mt-3"></div>
-        <div class="small text-muted mt-2">If you're not the host, hang tight -- this'll continue automatically
-          once they pick a folder.</div>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-body hero">
+        <span class="hero-mark"><svg class="ico ico-lg"><use href="#i-folder"/></svg></span>
+        <h2 class="hero-title">Pick a photo folder</h2>
+        <p class="hero-sub">A <code>sorted/</code> folder gets created inside it automatically, and the choice is remembered for next time.</p>
+        <button class="btn btn-primary" onclick="choosePhotoFolder()"><svg class="ico ico-sm"><use href="#i-folder"/></svg>Choose folder</button>
+        <div id="pickFolderStatus" class="hint mt-3"></div>
+        <div class="hint mt-2">Not the host? Hang tight — this continues automatically once they pick a folder.</div>
       </div>
     </div>
   </div>
@@ -132,22 +233,20 @@
 
 <!-- Host setup modal: only the host can set room size -->
 <div class="modal" id="setupModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog">
+  <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-people"></i> Who's sorting?</h5>
+        <div class="modal-title"><svg class="ico ico-sm"><use href="#i-users"/></svg>Who's sorting?</div>
       </div>
       <div class="modal-body">
-        <p class="small text-muted">If more than one of you is sorting on different devices over the same WiFi,
-          the photo list gets split so nobody works on the same photo. Just you? Leave it at 1. Everyone else who
-          opens the link gets assigned a player number automatically -- they don't pick it themselves.</p>
-        <label class="form-label">How many people total (including you)?</label>
+        <p class="hint mb-3">More than one of you on different devices over the same WiFi? The photo list gets split so nobody
+          works the same photo. Just you? Leave it at 1. Everyone else who opens the link gets a player number
+          automatically.</p>
+        <label class="field-label" for="setupSections">How many people total (including you)?</label>
         <input type="number" id="setupSections" class="form-control" min="1" max="16" value="1">
       </div>
       <div class="modal-footer">
-        <button class="btn btn-outline-light" onclick="confirmSetup(1)">
-          <i class="bi bi-person"></i> Solo mode (just me)
-        </button>
+        <button class="btn btn-ghost" onclick="confirmSetup(1)"><svg class="ico ico-sm"><use href="#i-user"/></svg>Solo mode</button>
         <button class="btn btn-primary" onclick="confirmSetup()">Start sorting</button>
       </div>
     </div>
@@ -156,17 +255,13 @@
 
 <!-- Non-host welcome modal: auto-assigned, nothing to pick -->
 <div class="modal" id="welcomeModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog">
+  <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-person-check"></i> You're in!</h5>
-      </div>
-      <div class="modal-body text-center py-4">
-        <div class="display-6 mb-2" id="welcomePlayerLabel">Player 2</div>
-        <div class="text-muted small">You've been assigned automatically -- your own slice of the photos is
-          ready, nobody else is working on the same ones.</div>
-      </div>
-      <div class="modal-footer">
+      <div class="modal-body hero">
+        <span class="hero-mark"><svg class="ico ico-lg"><use href="#i-user-check"/></svg></span>
+        <h2 class="hero-title" id="welcomePlayerLabel">Player 2</h2>
+        <p class="hero-sub">You've been assigned automatically — your own slice of the photos is ready, nobody else is
+          working on the same ones.</p>
         <button class="btn btn-primary" onclick="confirmWelcome()">Start sorting</button>
       </div>
     </div>
@@ -175,16 +270,13 @@
 
 <!-- Room full: every slot already taken by someone else -->
 <div class="modal" id="roomFullModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog">
-    <div class="modal-content text-center">
-      <div class="modal-body py-4">
-        <div class="display-6 mb-2"><i class="bi bi-exclamation-triangle-fill text-warning"></i> OH NO!</div>
-        <div class="fs-5 fw-bold mb-2">Max players reached!</div>
-        <div class="text-muted small">Every slot in this room is already taken. Please contact the host to
-          increase the room size, then try again.</div>
-      </div>
-      <div class="modal-footer justify-content-center">
-        <button class="btn btn-primary" onclick="retryJoin()"><i class="bi bi-arrow-clockwise"></i> Try again</button>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-body hero">
+        <span class="hero-mark warn"><svg class="ico ico-lg"><use href="#i-alert"/></svg></span>
+        <h2 class="hero-title">Room is full</h2>
+        <p class="hero-sub">Every slot in this room is already taken. Ask the host to increase the room size, then try again.</p>
+        <button class="btn btn-primary" onclick="retryJoin()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Try again</button>
       </div>
     </div>
   </div>
@@ -192,16 +284,14 @@
 
 <!-- Server unreachable: host machine likely closed the app, slept, or dropped WiFi -->
 <div class="modal" id="hostGoneModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog">
-    <div class="modal-content text-center">
-      <div class="modal-body py-4">
-        <div class="display-6 mb-2"><i class="bi bi-wifi-off text-danger"></i></div>
-        <div class="fs-5 fw-bold mb-2">YO... the host is gone!</div>
-        <div class="text-muted small">Lost connection to the server. The host's computer may have closed the
-          app, gone to sleep, or dropped off the WiFi. Ask them to check, then try again.</div>
-      </div>
-      <div class="modal-footer justify-content-center">
-        <button class="btn btn-primary" onclick="retryConnection()"><i class="bi bi-arrow-clockwise"></i> Try again</button>
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-body hero">
+        <span class="hero-mark bad"><svg class="ico ico-lg"><use href="#i-wifi-off"/></svg></span>
+        <h2 class="hero-title">Lost the host</h2>
+        <p class="hero-sub">Can't reach the server. The host's computer may have closed the app, gone to sleep, or
+          dropped off the WiFi. Ask them to check, then try again.</p>
+        <button class="btn btn-primary" onclick="retryConnection()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Try again</button>
       </div>
     </div>
   </div>
@@ -210,12 +300,10 @@
 <!-- Lightbox -->
 <div class="modal fade" id="lightboxModal" tabindex="-1">
   <div class="modal-dialog modal-fullscreen">
-    <div class="modal-content bg-black">
-      <div class="modal-header border-0">
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-      </div>
+    <div class="modal-content lightbox">
+      <button type="button" class="icon-btn glass lightbox-close" data-bs-dismiss="modal" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
       <div class="modal-body d-flex align-items-center justify-content-center">
-        <img id="lightboxImg" src="" style="max-width:100%; max-height:100%; object-fit:contain;">
+        <img id="lightboxImg" src="" alt="">
       </div>
     </div>
   </div>
@@ -223,48 +311,45 @@
 
 <!-- Multiplayer progress modal -->
 <div class="modal fade" id="multiplayerModal" tabindex="-1">
-  <div class="modal-dialog modal-lg">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="bi bi-people-fill"></i> Multiplayer Progress
-          <span class="badge text-bg-success ms-2" id="mpLiveBadge" style="font-size:.6rem; vertical-align:middle;">
-            <i class="bi bi-broadcast"></i> live
-          </span>
-        </h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <div class="modal-title">
+          <svg class="ico ico-sm"><use href="#i-users"/></svg>Players
+          <span class="live-pill" id="mpLiveBadge"><span class="pulse-dot"></span>live</span>
+        </div>
+        <button type="button" class="icon-btn" data-bs-dismiss="modal" aria-label="Close"><svg class="ico ico-sm"><use href="#i-x"/></svg></button>
       </div>
       <div class="modal-body">
-        <div id="mpHostControls" class="d-none mb-3 p-2" style="background:var(--card); border:1px solid var(--border); border-radius:var(--r-md);">
-          <label class="form-label small mb-1 fw-bold">Room size (max players): <span id="mpCurrentSize">--</span></label>
-          <div>
-            <button class="btn btn-sm btn-primary" onclick="location.reload()">
-              <i class="bi bi-arrow-clockwise"></i> Refresh to change room size
-            </button>
+        <div id="mpHostControls" class="inset d-none mb-3">
+          <div class="inset-row">
+            <div>
+              <div class="field-label mb-0">Room size: <span id="mpCurrentSize" class="mono">--</span> players</div>
+              <div class="hint">Refresh to change it — it'll ask right away and applies to everyone within seconds.</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="location.reload()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Refresh</button>
           </div>
-          <div class="form-text">Room size can only be changed by refreshing the page -- it'll ask you again
-            right away. Once you set it, it applies to everyone within a few seconds automatically.</div>
         </div>
 
-        <div class="d-flex flex-column flex-sm-row gap-3 align-items-center mb-3 p-2" style="background:var(--card); border:1px solid var(--border); border-radius:var(--r-md);">
-          <canvas id="mpQrCanvas"></canvas>
+        <div class="inset join-row mb-3">
+          <canvas id="mpQrCanvas" width="140" height="140"></canvas>
           <div class="flex-grow-1">
-            <div class="small text-muted mb-1">Scan to join from another device on this WiFi:</div>
-            <div class="input-group input-group-sm">
+            <div class="field-label">Scan to join from another device on this WiFi</div>
+            <div class="copy-field">
               <input type="text" id="mpLanUrlInput" class="form-control mono" readonly>
-              <button class="btn btn-outline-light" onclick="copyMpLanUrl()"><i class="bi bi-clipboard"></i></button>
+              <button class="btn btn-secondary btn-icon" onclick="copyMpLanUrl()" title="Copy"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button>
             </div>
           </div>
         </div>
 
         <div class="mb-3">
-          <div class="d-flex justify-content-between small mb-1">
-            <span>Whole event, combined</span>
-            <span id="mpGrandLabel">-- / -- (--%)</span>
+          <div class="d-flex justify-content-between mb-2">
+            <span class="field-label mb-0">Whole event, combined</span>
+            <span id="mpGrandLabel" class="mono hint">-- / -- (--%)</span>
           </div>
           <div id="mpSegmentedBar" class="mp-segmented"></div>
         </div>
-        <div id="mpCards" class="d-flex flex-wrap gap-2"></div>
+        <div id="mpCards" class="mp-grid"></div>
       </div>
     </div>
   </div>
@@ -272,29 +357,27 @@
 
 <!-- Settings modal -->
 <div class="modal fade" id="settingsModal" tabindex="-1">
-  <div class="modal-dialog">
+  <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-gear"></i> Settings</h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <div class="modal-title"><svg class="ico ico-sm"><use href="#i-gear"/></svg>Settings</div>
+        <button type="button" class="icon-btn" data-bs-dismiss="modal" aria-label="Close"><svg class="ico ico-sm"><use href="#i-x"/></svg></button>
       </div>
-      <div class="modal-body">
-        <label for="cooldownInput" class="form-label">
-          Click cooldown (ms) -- ignores extra clicks right after one lands, to stop misclicks/double-filing.
-        </label>
-        <input type="number" id="cooldownInput" class="form-control mb-3" min="0" max="2000" step="10" value="100">
-        <div class="form-text mb-3">Default 100ms. Set to 0 to disable.</div>
-        <button class="btn btn-outline-light btn-sm" onclick="location.reload()">
-          <i class="bi bi-arrow-clockwise"></i> Refresh to change room size
-        </button>
-        <button class="btn btn-outline-light btn-sm" onclick="choosePhotoFolder()">
-          <i class="bi bi-folder2-open"></i> Change photo folder
-        </button>
-        <div class="mt-3">
-          <div class="small text-muted">Share this with others on your WiFi so they can sort too:</div>
-          <div class="input-group mt-1">
-            <input type="text" id="lanUrlInput" class="form-control form-control-sm" readonly>
-            <button class="btn btn-sm btn-outline-light" onclick="copyLanUrl()"><i class="bi bi-clipboard"></i></button>
+      <div class="modal-body d-flex flex-column gap-3">
+        <div>
+          <label for="cooldownInput" class="field-label">Click cooldown <small>ms</small></label>
+          <input type="number" id="cooldownInput" class="form-control" min="0" max="2000" step="10" value="100">
+          <div class="hint mt-1">Ignores extra clicks right after one lands, to stop misclicks/double-filing. Default 100, 0 disables.</div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-secondary btn-sm" onclick="location.reload()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Refresh to change room size</button>
+          <button class="btn btn-secondary btn-sm" onclick="choosePhotoFolder()"><svg class="ico ico-sm"><use href="#i-folder"/></svg>Change photo folder</button>
+        </div>
+        <div>
+          <div class="field-label">Share with others on your WiFi so they can sort too</div>
+          <div class="copy-field">
+            <input type="text" id="lanUrlInput" class="form-control mono" readonly>
+            <button class="btn btn-secondary btn-icon" onclick="copyLanUrl()" title="Copy"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button>
           </div>
         </div>
       </div>
@@ -307,35 +390,33 @@
 
 <!-- Help modal -->
 <div class="modal fade" id="helpModal" tabindex="-1">
-  <div class="modal-dialog modal-lg">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-question-circle"></i> How to use Event Photo Sorter</h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <div class="modal-title"><svg class="ico ico-sm"><use href="#i-help"/></svg>How to use Photo Sorter</div>
+        <button type="button" class="icon-btn" data-bs-dismiss="modal" aria-label="Close"><svg class="ico ico-sm"><use href="#i-x"/></svg></button>
       </div>
       <div class="modal-body">
-        <ul>
-          <li>The photo on screen is the one you're deciding right now. Click it (or drag it onto a category
-              card) to view full-size / file it.</li>
-          <li><b>Custom category</b> makes any category you want -- type a name, e.g. "people_1" for a person
-              slot, "atmosphere" for venue/no-people shots, or anything else.</li>
-          <li>Every category becomes a card in the scrollable strip up top: click its thumbnail to file the
-              current photo there too (hover to preview it bigger first). <b>Open</b> opens that folder in
-              Windows Explorer, the pencil renames it, the trash bulk-deletes the whole category (sends every
-              photo in it back to unsorted).</li>
-          <li>The grid icon toggles <b>bulk mode</b> -- select several photos at once and file them together in
-              one click, good for near-identical burst shots.</li>
-          <li><b>Skip</b> leaves a photo for later; skipped photos come back into rotation once everything
-              else is decided. <b>Undo</b> reverts your last decision.</li>
-          <li><b>Sync from disk</b> reconciles progress if you deleted photos via Explorer.
-              <b>Clear All</b> wipes every sorted folder + progress for everyone (only the copies -- originals
-              are always safe) -- it asks for confirmation, and only works from the host PC itself, not from
-              other devices on WiFi.</li>
-          <li>Multiple people can sort at once from different devices on the same WiFi -- the host sets "how many
-              people" once, and everyone else who opens the link gets auto-assigned a player number, no picking
-              required. The people icon opens a live view of everyone's progress, updating every 2 seconds.</li>
-          <li>To sort a different event: pick a different folder from Settings -- everything (sorted output,
-              progress) is regenerated fresh inside whichever folder you point it at.</li>
+        <ul class="help-list">
+          <li>The photo on screen is the one you're deciding right now. Click it to view full-size, or drag it onto
+              a category card to file it.</li>
+          <li><b>New category</b> makes any category you want — e.g. "people_1" for a person slot, "atmosphere" for
+              venue/no-people shots, or anything else.</li>
+          <li>Every category is a card in the strip: click it to file the current photo there (hover to preview it
+              bigger first). The folder icon opens it in Explorer, the pencil renames it, the trash sends every
+              photo in it back to unsorted.</li>
+          <li><b>Bulk select</b> in the sidebar lets you pick several photos at once and file them together — good for
+              near-identical burst shots.</li>
+          <li><b>Skip</b> leaves a photo for later; skipped photos come back once everything else is decided.
+              <b>Undo</b> reverts your last decision.</li>
+          <li><b>Sync</b> reconciles progress if you deleted photos via Explorer. <b>Clear all</b> wipes every sorted
+              folder + progress for everyone (only the copies — originals are always safe). It asks first, and only
+              works from the host PC.</li>
+          <li>Multiple people can sort at once from different devices on the same WiFi — the host sets "how many
+              people" once, everyone else who opens the link gets a player number automatically. <b>Players</b>
+              shows everyone's progress live.</li>
+          <li>To sort a different event, pick a different folder from Settings — sorted output and progress live
+              inside whichever folder you point it at.</li>
         </ul>
       </div>
     </div>

@@ -70,9 +70,15 @@ apps/event-photo-sorter/
     ├── templates/index.html   Page markup only. No inline <style> or <script>
     │                        blocks -- everything is in static/.
     └── static/
-        ├── css/style.css      All styling. Token-based (CSS custom properties
-        │                    for colors/radii), light+dark theme via
-        │                    [data-bs-theme], navy-blue gradient button system.
+        ├── css/style.css      All styling. Same "Minimal Dark" design language
+        │                    as the GGF Studio repo: token-based (CSS custom
+        │                    properties), dark-first with a light theme via
+        │                    [data-theme] (data-bs-theme is kept in sync for
+        │                    Bootstrap), hairline borders, single violet accent,
+        │                    sidebar + topbar app shell. Bootstrap is still
+        │                    loaded for modal mechanics/utilities but re-skinned
+        │                    through its --bs-* variables. Icons are an inline
+        │                    SVG sprite in index.html (`#i-*`), not an icon font.
         └── js/app.js           All frontend behavior. Single global script,
                               no bundler/framework -- Bootstrap 5 + vanilla JS.
 ```

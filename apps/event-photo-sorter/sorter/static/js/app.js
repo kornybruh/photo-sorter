@@ -8,17 +8,38 @@ let isHost = false;
 let setupModalInstance = null;
 let welcomeModalInstance = null;
 
-// ---------- theme (light/dark, navy-blue brand) ----------
+// ---------- small helpers ----------
+function icon(name, cls = 'ico ico-sm') {
+  return `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
+// ---------- theme (dark-first, like GGF Studio) ----------
 function applyTheme(theme) {
+  theme = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
   document.documentElement.setAttribute('data-bs-theme', theme);
-  document.getElementById('themeIcon').className = theme === 'light' ? 'bi bi-moon-stars' : 'bi bi-sun';
+  // the button shows what you'd switch TO
+  document.getElementById('themeIcon').setAttribute('href', theme === 'light' ? '#i-moon' : '#i-sun');
+  document.getElementById('themeText').textContent = theme === 'light' ? 'Dark' : 'Light';
   localStorage.setItem('theme', theme);
 }
 function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-bs-theme') || 'light';
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
   applyTheme(cur === 'light' ? 'dark' : 'light');
 }
-applyTheme(document.documentElement.getAttribute('data-bs-theme') || 'light');
+applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+
+// ---------- collapsible sidebar ----------
+function toggleSidebar() {
+  const el = document.getElementById('appLayout');
+  const collapsed = !el.classList.contains('sidebar-collapsed');
+  el.classList.toggle('sidebar-collapsed', collapsed);
+  localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '');
+}
+if (localStorage.getItem('sidebarCollapsed')) document.getElementById('appLayout').classList.add('sidebar-collapsed');
 
 // ---------- multiplayer: server-assigned player numbers ----------
 function getClientId() {
@@ -97,23 +118,29 @@ function confirmWelcome() {
 function updateSectionBadge() {
   const el = document.getElementById('sectionBadge');
   if (mySections > 1) {
-    el.textContent = `You: Player ${mySection}/${mySections}`;
+    el.textContent = `P${mySection}/${mySections}`;
     el.classList.remove('d-none');
   } else {
     el.classList.add('d-none');
     document.getElementById('myProgressBadge').classList.add('d-none');
+    document.getElementById('sideMineRow').classList.add('d-none');
   }
 }
 
 function updateMyProgress(reviewed, total) {
   const el = document.getElementById('myProgressBadge');
+  const row = document.getElementById('sideMineRow');
   if (mySections <= 1 || total === undefined) {
     el.classList.add('d-none');
+    row.classList.add('d-none');
     return;
   }
   const pct = total ? Math.round((reviewed / total) * 100) : 0;
-  el.textContent = `Your section: ${reviewed}/${total} (${pct}%)`;
+  el.innerHTML = `${icon('user', 'ico ico-xs')} Player ${mySection} <span class="mono">${reviewed}/${total}</span>`;
   el.classList.remove('d-none');
+  row.classList.remove('d-none');
+  document.getElementById('sideMineFill').style.width = pct + '%';
+  document.getElementById('sideMineVal').textContent = pct + '%';
 }
 
 // ---------- resizable main preview (+/- buttons) ----------
@@ -137,6 +164,7 @@ function applyLayout(mode) {
   if (mode === 'swapped') el.classList.add('layout-swapped');
   if (mode === 'side') el.classList.add('layout-side');
   localStorage.setItem('layoutMode', mode);
+  document.getElementById('layoutLabel').textContent = {normal: 'Top', swapped: 'Bottom', side: 'Side'}[mode];
 
   // bulk mode's grid needs more room than the side-by-side split gives the
   // preview pane -- keep it off the table in that layout, and back out of
@@ -338,21 +366,19 @@ async function refreshMultiplayer() {
     seg.textContent = shareOfGrand > 8 ? s.reviewed : '';
     segBar.appendChild(seg);
 
-    const youTag = (s.section === mySection)
-      ? ' <span class="badge text-bg-info" style="font-size:.6rem;">you</span>' : '';
+    const isMe = s.section === mySection;
+    const youTag = isMe ? '<span class="mp-you">you</span>' : '';
     const card = document.createElement('div');
-    card.className = 'mp-card';
-    card.style.borderLeftColor = color;
-    const kickBtn = (isHost && s.section !== mySection)
-      ? `<button class="btn btn-sm btn-outline-danger mt-2 w-100" onclick="kickPlayer(${s.section})">
-           <i class="bi bi-person-x"></i> Kick
-         </button>`
+    card.className = 'mp-card' + (isMe ? ' is-me' : '');
+    card.style.setProperty('--seat', color);
+    const kickBtn = (isHost && !isMe)
+      ? `<button class="btn btn-danger-ghost btn-sm w-100" onclick="kickPlayer(${s.section})">${icon('user-x')}Kick</button>`
       : '';
     card.innerHTML = `
-      <div class="fw-bold small">Section ${s.section}${youTag}</div>
-      <div class="small text-muted">${s.reviewed} / ${s.total} photos &middot; ${pct}%</div>
-      <div class="mp-bar-wrap"><div class="mp-bar-fill" style="width:${pct}%; background:${color};"></div></div>
-      <div class="small text-muted mt-1 text-truncate">${s.current ? 'on: ' + s.current : 'all done!'}</div>
+      <div class="mp-card-head"><span class="mp-swatch"></span>Player ${s.section}${youTag}</div>
+      <div class="mp-stat">${s.reviewed} / ${s.total} &middot; ${pct}%</div>
+      <div class="mp-bar-wrap"><div class="mp-bar-fill" style="width:${pct}%"></div></div>
+      <div class="mp-current">${s.current ? escapeHtml(s.current) : 'all done'}</div>
       ${kickBtn}
     `;
     cards.appendChild(card);
@@ -360,10 +386,10 @@ async function refreshMultiplayer() {
 
   if (r.sections.length <= 1) {
     const hint = document.createElement('div');
-    hint.className = 'text-muted small mt-2';
+    hint.className = 'hint mp-hint';
     hint.innerHTML = isHost
-      ? 'Solo mode right now -- open <b>Settings</b> and set "how many people total" to add more players.'
-      : 'Solo mode right now -- ask whoever is running the server (Settings on their end) to add more players.';
+      ? 'Solo mode right now — use <b>Refresh</b> above and set "how many people total" to add more players.'
+      : 'Solo mode right now — ask whoever is running the server to add more players.';
     cards.appendChild(hint);
   }
 }
@@ -416,13 +442,20 @@ function flashCooldown(ms) {
 let connectionFailures = 0;
 let hostGoneModalInstance = null;
 
+function setConnDot(ok) {
+  document.getElementById('connDot').className = 'status-dot ' + (ok ? 'online' : 'offline');
+  document.getElementById('connText').textContent = ok ? 'Online' : 'Offline';
+}
+
 function onConnectionOk() {
   connectionFailures = 0;
+  setConnDot(true);
   if (hostGoneModalInstance) hostGoneModalInstance.hide();
 }
 
 function onConnectionFail() {
   connectionFailures++;
+  setConnDot(false);
   if (connectionFailures >= 2) {
     hostGoneModalInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById('hostGoneModal'));
     hostGoneModalInstance.show();
@@ -455,12 +488,29 @@ async function apiPost(path, body) {
   });
 }
 
-function setStatus(text) { document.getElementById('statusBar').textContent = text; }
+// status pill in the top bar: messages light up, then settle back to "Ready"
+let statusResetTimer = null;
+function setStatus(text, sticky) {
+  const el = document.getElementById('statusBar');
+  const pill = el.closest('.system-status-pill');
+  el.textContent = text;
+  el.title = text;
+  pill.classList.add('flash');
+  clearTimeout(statusResetTimer);
+  if (!sticky) {
+    statusResetTimer = setTimeout(() => {
+      el.textContent = 'Ready'; el.title = '';
+      pill.classList.remove('flash');
+    }, 4000);
+  }
+}
 
 function updateProgressBar(reviewed, total) {
   const pct = total ? Math.round((reviewed / total) * 100) : 0;
   document.getElementById('progressBarFill').style.width = pct + '%';
-  document.getElementById('progressBarPct').textContent = `${reviewed} / ${total} (${pct}%)`;
+  document.getElementById('progressBarPct').innerHTML = `<b>${reviewed}</b> / ${total} reviewed &middot; ${pct}%`;
+  document.getElementById('sideEventFill').style.width = pct + '%';
+  document.getElementById('sideEventVal').textContent = pct + '%';
 }
 
 async function refreshState() {
@@ -475,12 +525,13 @@ async function refreshState() {
     img.classList.remove('d-none');
     doneMsg.classList.add('d-none');
     img.src = `/api/photo/${encodeURIComponent(s.current)}?size=1600`;
-    setStatus(`Now showing: ${s.current}`);
+    document.getElementById('crumbFile').textContent = s.current;
     loadPhotoDetails(s.current);
   } else {
     img.classList.add('d-none');
     doneMsg.classList.remove('d-none');
-    setStatus('Done! Progress saved.');
+    document.getElementById('crumbFile').textContent = 'done';
+    setStatus('Done! Progress saved.', true);
     document.getElementById('photoDetails').innerHTML = '';
   }
   renderStrip(s.categories);
@@ -497,11 +548,11 @@ async function loadPhotoDetails(fname) {
   const el = document.getElementById('photoDetails');
   const info = await api(`/api/photo_info/${encodeURIComponent(fname)}`);
   const chips = [];
-  if (info.date) chips.push(`<i class="bi bi-calendar3"></i> ${info.date}`);
-  if (info.width && info.height) chips.push(`<i class="bi bi-aspect-ratio"></i> ${info.width}&times;${info.height}`);
+  if (info.date) chips.push(`${icon('calendar')}${escapeHtml(info.date)}`);
+  if (info.width && info.height) chips.push(`${icon('ratio')}${info.width}&times;${info.height}`);
   const sizeStr = formatBytes(info.size_bytes);
-  if (sizeStr) chips.push(`<i class="bi bi-hdd"></i> ${sizeStr}`);
-  if (info.camera) chips.push(`<i class="bi bi-camera2"></i> ${info.camera}`);
+  if (sizeStr) chips.push(`${icon('disk')}${sizeStr}`);
+  if (info.camera) chips.push(`${icon('camera')}${escapeHtml(info.camera)}`);
   if (info.iso) chips.push(`ISO ${info.iso}`);
   if (info.exposure) chips.push(info.exposure);
   if (info.fnumber) chips.push(info.fnumber);
@@ -561,19 +612,22 @@ function buildCategoryCard(c) {
 
   const thumbHtml = c.thumb
     ? `<img src="/api/photo/${encodeURIComponent(c.thumb)}?size=200" loading="lazy">`
-    : `<div class="noimg">?</div>`;
+    : `<div class="noimg">${icon('image', 'ico ico-lg')}</div>`;
 
   card.innerHTML = `
     ${thumbHtml}
-    <div class="cat-label"></div>
+    <div class="cat-meta"><span class="cat-name"></span><span class="cat-count"></span></div>
     <div class="mini-btns">
-      <button class="btn btn-info" onclick="openFolder('${escapeJs(c.name)}')" title="Open in Explorer"><i class="bi bi-folder2-open"></i></button>
-      <button class="btn btn-primary" onclick="renameCategory('${escapeJs(c.name)}')" title="Rename"><i class="bi bi-pencil"></i></button>
-      <button class="btn btn-danger" onclick="deleteCategory('${escapeJs(c.name)}')" title="Delete whole category (back to unsorted)"><i class="bi bi-trash"></i></button>
+      <button class="icon-btn" onclick="openFolder('${escapeJs(c.name)}')" title="Open in Explorer">${icon('folder')}</button>
+      <button class="icon-btn" onclick="renameCategory('${escapeJs(c.name)}')" title="Rename">${icon('pencil')}</button>
+      <button class="icon-btn danger" onclick="deleteCategory('${escapeJs(c.name)}')" title="Delete whole category (back to unsorted)">${icon('trash')}</button>
     </div>`;
 
-  const labelEl = card.querySelector('.cat-label');
-  labelEl.textContent = `${categoryLabel(c.name)} (${c.count})`;
+  const nameEl = card.querySelector('.cat-name');
+  nameEl.textContent = categoryLabel(c.name);
+  nameEl.title = c.name;
+  const labelEl = card.querySelector('.cat-count');
+  labelEl.textContent = c.count;
 
   return {el: card, labelEl, thumb: c.thumb, count: c.count};
 }
@@ -592,9 +646,10 @@ function renderStrip(categories) {
     select.appendChild(opt);
   }
 
+  document.getElementById('catCount').textContent = categories.length ? categories.length : '';
   if (!categories.length) {
-    if (stripOrderCache.length !== 0) {
-      outer.innerHTML = '<div class="text-muted small p-2">No categories yet — click a button below to start</div>';
+    if (stripOrderCache.length !== 0 || !outer.children.length) {
+      outer.innerHTML = '<div class="strip-empty">No categories yet — hit <b>New category</b> to make your first one.</div>';
     }
     stripOrderCache = [];
     stripState = {};
@@ -612,7 +667,7 @@ function renderStrip(categories) {
       const prev = stripState[c.name];
       if (!prev) continue;
       if (prev.count !== c.count) {
-        prev.labelEl.textContent = `${categoryLabel(c.name)} (${c.count})`;
+        prev.labelEl.textContent = c.count;
         prev.count = c.count;
       }
       if (prev.thumb !== c.thumb && c.thumb) {
@@ -756,7 +811,17 @@ function toggleBulkMode() {
   bulkMode = !bulkMode;
   document.getElementById('singleView').classList.toggle('d-none', bulkMode);
   document.getElementById('bulkView').classList.toggle('d-none', !bulkMode);
+  document.getElementById('singleModeBtn').classList.toggle('active', !bulkMode);
+  document.getElementById('bulkModeBtn').classList.toggle('active', bulkMode);
+  document.getElementById('pageTitle').textContent = bulkMode ? 'Bulk select' : 'Sort photos';
+  document.getElementById('pageSub').textContent = bulkMode
+    ? 'Select photos below, then click a category card to file them all at once.'
+    : 'Click a category to file the current photo. Drag the photo onto a card works too.';
   if (bulkMode) loadBulkGrid();
+}
+function setBulkMode(on) {
+  if (on && document.getElementById('bulkModeBtn').disabled) return;
+  if (bulkMode !== on) toggleBulkMode();
 }
 
 async function loadBulkGrid() {
@@ -773,7 +838,7 @@ async function loadBulkGrid() {
     grid.appendChild(wrap);
   }
   if (!r.files.length) {
-    grid.innerHTML = '<div class="text-muted small p-2">Nothing left to sort in your section right now.</div>';
+    grid.innerHTML = '<div class="strip-empty">Nothing left to sort in your section right now.</div>';
   }
 }
 
@@ -926,15 +991,24 @@ function startSessionTimer() {
     const h = String(Math.floor(secs / 3600)).padStart(2, '0');
     const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
     const s = String(secs % 60).padStart(2, '0');
-    el.innerHTML = `<i class="bi bi-stopwatch"></i> ${h}:${m}:${s}`;
+    el.textContent = `${h}:${m}:${s}`;
   }, 1000);
 }
 
 // ---------- pick-folder gate: nothing else starts until a folder is chosen ----------
 let pickFolderPoll = null;
 
+function setFolderCrumb(folder) {
+  if (!folder) return;
+  const name = folder.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || folder;
+  const el = document.getElementById('crumbFolder');
+  el.textContent = name;
+  el.title = folder;
+}
+
 async function bootApp() {
   const info = await api('/api/current_folder');
+  setFolderCrumb(info.folder);
   if (info.folder) {
     bootMultiplayer();
     return;
@@ -943,6 +1017,7 @@ async function bootApp() {
   pickFolderPoll = setInterval(async () => {
     const info2 = await api('/api/current_folder');
     if (info2.folder) {
+      setFolderCrumb(info2.folder);
       clearInterval(pickFolderPoll);
       pickFolderPoll = null;
       const m = bootstrap.Modal.getInstance(document.getElementById('pickFolderModal'));
@@ -958,6 +1033,7 @@ async function choosePhotoFolder() {
   const r = await api('/api/pick_folder', {method: 'POST'});
   if (r.ok) {
     statusEl.textContent = '';
+    api('/api/current_folder').then(i => setFolderCrumb(i.folder)).catch(() => {});
     if (pickFolderPoll) { clearInterval(pickFolderPoll); pickFolderPoll = null; }
     const m = bootstrap.Modal.getInstance(document.getElementById('pickFolderModal'));
     if (m) m.hide();
