@@ -95,8 +95,15 @@ apps/event-photo-sorter/
         │                    `layout`): .layout-panel (default -- photo center,
         │                    categories in a resizable right panel), .layout-top
         │                    and .layout-bottom (horizontal category strip).
-        └── js/app.js           All frontend behavior. Single global script,
-                              no bundler/framework -- Bootstrap 5 + vanilla JS.
+        ├── js/app.js           All frontend behavior. Single global script,
+        │                    no bundler/framework -- Bootstrap 5 + vanilla JS.
+        └── vendor/             Third-party files served locally so the app
+                              works with no internet (venue / home WiFi):
+                              Bootstrap 5.3.3 css + bundle js, qrcode 1.4.4
+                              (pinned: newer qrcode releases dropped the
+                              browser build, which is why the CDN link used to
+                              give a blank QR), Inter + JetBrains Mono woff2.
+                              Don't reintroduce CDN or Google Fonts links.
 ```
 
 ## Key patterns worth knowing before you touch things
