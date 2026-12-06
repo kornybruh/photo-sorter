@@ -17,12 +17,13 @@ from flask import jsonify, request, Response, render_template, send_file
 from . import config
 from .app import app, state_lock
 from .network import LOCAL_ADDRESSES, get_lan_ip
+from .platform_utils import open_in_file_manager, pick_folder_dialog
 from .logic import (
     sanitize_name, existing_categories, category_last_photo,
     next_new_person_number, first_undecided, get_partition, partition_slice,
     undecided_in, work_queue, group_lookalikes,
 )
-from .photos import list_files, fast_open, get_photo_info, dhash, capture_time
+from .photos import list_files, fast_open, get_photo_info, dhash, capture_time, is_photo_name
 from .storage import (
     load_progress, save_progress, load_skipped, save_skipped,
     load_room, save_room, load_log, save_log, load_hashes, save_hashes,
@@ -54,13 +55,7 @@ def api_pick_folder():
     if request.remote_addr not in LOCAL_ADDRESSES:
         return jsonify({"ok": False, "error": "Only the host machine can pick a folder"}), 403
     try:
-        import tkinter as tk
-        from tkinter import filedialog
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        path = filedialog.askdirectory(title="Pick the folder of photos to sort")
-        root.destroy()
+        path = pick_folder_dialog()
     except Exception as e:
         return jsonify({"ok": False, "error": f"Couldn't open folder picker: {e}"}), 500
     if not path:
@@ -400,7 +395,7 @@ def api_open_folder():
     path = os.path.join(config.SORTED_DIR, category)
     os.makedirs(path, exist_ok=True)
     try:
-        os.startfile(path)  # only meaningful when opened from the host machine
+        open_in_file_manager(path)  # only meaningful when opened from the host machine
         return jsonify({"ok": True})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
@@ -701,7 +696,7 @@ def _scan_multi():
             if not os.path.isdir(d):
                 continue
             for f in os.listdir(d):
-                if f.lower().endswith((".jpg", ".jpeg", ".png")):
+                if is_photo_name(f):
                     found.setdefault(f, []).append(cat)
     progress = load_progress()
     return [{"file": f, "folders": sorted(cats), "recorded": progress.get(f)}

@@ -10,11 +10,15 @@ from PIL import Image, ImageOps
 from . import config
 
 
+def is_photo_name(f):
+    # skip hidden files -- notably macOS "._IMG_001.JPG" AppleDouble files,
+    # which Finder litters on exFAT/FAT SD cards and USB drives: they end in
+    # .JPG but aren't images, and would crash the preview
+    return not f.startswith(".") and f.lower().endswith((".jpg", ".jpeg", ".png"))
+
+
 def list_files():
-    return sorted(
-        f for f in os.listdir(config.SRC)
-        if f.lower().endswith((".jpg", ".jpeg", ".png"))
-    )
+    return sorted(f for f in os.listdir(config.SRC) if is_photo_name(f))
 
 
 def fast_open(path, target_size):
@@ -107,7 +111,7 @@ def dhash(path, size=8):
     'is this pixel brighter than its right neighbour'. Near-identical shots
     land a few bits apart even after re-encoding or slight exposure changes."""
     img = fast_open(path, (size * 8, size * 8)).convert("L").resize((size + 1, size), Image.BILINEAR)
-    px = list(img.getdata())
+    px = list(img.tobytes())  # "L" mode: one byte per pixel
     bits = 0
     for row in range(size):
         for col in range(size):

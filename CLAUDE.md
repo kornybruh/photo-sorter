@@ -20,6 +20,11 @@ action is a `shutil.copy2` into `<active-folder>/sorted/<category>/`.
 apps/event-photo-sorter/
 ├── web_sorter.py            Entry point. Just imports and calls sorter.main().
 ├── run_sorter.bat           Windows double-click launcher, runs web_sorter.py.
+├── run_sorter.command       macOS double-click launcher: makes a .venv next
+│                            to itself on first run, installs requirements,
+│                            then runs web_sorter.py.
+├── requirements-dev.txt     requirements.txt + pytest.
+├── tests/                   pytest suite (see "Tests" below).
 ├── requirements.txt         flask, pillow.
 └── sorter/                  The actual application package.
     ├── __init__.py          Restores the last-used folder on startup, imports
@@ -53,7 +58,9 @@ apps/event-photo-sorter/
     │                        for the look-alike scan).
     ├── photos.py              list_files(), fast_open() (JPEG draft-mode
     │                        decoding so large photos don't fully decode just
-    │                        for a thumbnail), and get_photo_info() (EXIF:
+    │                        for a thumbnail), is_photo_name() (skips hidden files and the macOS
+    │                        `._` AppleDouble junk on USB/SD drives),
+    │                        get_photo_info() (EXIF:
     │                        camera, ISO, aperture, focal length, date, size),
     │                        dhash() for look-alikes and capture_time() for
     │                        burst grouping in bulk mode.
@@ -65,6 +72,12 @@ apps/event-photo-sorter/
     │                        across players (get_partition, partition_slice),
     │                        auto-balance (work_queue) and look-alike grouping
     │                        (group_lookalikes).
+    ├── platform_utils.py      OS-specific bits: open_in_file_manager()
+    │                        (Explorer / Finder `open` / xdg-open) and
+    │                        pick_folder_dialog() -- on macOS this uses
+    │                        `osascript choose folder` because Tk on a Flask
+    │                        worker thread crashes AppKit (and Homebrew Python
+    │                        often has no Tk). Elsewhere it's tkinter.
     ├── network.py             get_lan_ip() and get_local_addresses()
     │                        (LOCAL_ADDRESSES) -- used to tell "this request
     │                        came from the host machine itself" apart from
@@ -149,12 +162,22 @@ host's own browser gets auto-opened to the LAN URL, not localhost, so
 checking only `127.0.0.1` was a real bug once (host got locked out of their
 own host-only controls).
 
-**No test suite exists yet.** Development so far has been manual smoke
-testing: `python -m py_compile` for syntax, then spinning up the Flask app
-in a background thread and hitting endpoints with `urllib.request` to check
-real responses, cleaning up any test data written into the live progress
-files afterward. If you add a test suite, `pytest` + Flask's test client
-would be the natural fit — nothing about the current structure fights that.
+**Tests: `pytest`** (from `apps/event-photo-sorter/`):
+
+```
+pip install -r requirements-dev.txt
+python -m pytest tests -q
+```
+
+`tests/conftest.py` builds a throwaway folder of small patterned JPEGs in
+pytest's `tmp_path` for every test and points `config.set_active_folder` at
+it (and redirects `LAST_FOLDER_FILE`), so tests never touch a real event
+folder. `test_logic.py` covers the pure splitting and balance logic. `test_api.py`
+drives the JSON API through Flask's test client: filing, skip, undo, the 409
+guard, join/room_full, auto-balance, presence, host-only gating, export,
+duplicates and look-alikes, bursts, and the Mac code paths, which it fakes by
+monkeypatching `sys.platform` and `subprocess`. Test photos need real structure,
+not solid colours: solid images all get the same dHash.
 
 ## If you're adding a feature
 

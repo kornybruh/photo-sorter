@@ -12,3 +12,8 @@ skipped.json
 multiplayer_room.json
 filed_log.json
 image_hashes.json
+
+# macOS launcher makes this on first run
+apps/event-photo-sorter/.venv/
+.DS_Store
+.pytest_cache/
