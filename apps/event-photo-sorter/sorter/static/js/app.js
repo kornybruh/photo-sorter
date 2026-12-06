@@ -293,7 +293,20 @@ function startCategoryAutoSync() {
     updateProgressBar(s.reviewed, s.total);
     updateMyProgress(s.section_reviewed, s.section_total);
     renderStrip(s.categories);
+    updateHelping(s.helping);
+    refreshOnlineBadge();
   }, 3000);
+}
+
+// "2/3 online" next to Players in the sidebar (multiplayer only)
+async function refreshOnlineBadge() {
+  const el = document.getElementById('onlineBadge');
+  if (mySections <= 1) { el.classList.add('d-none'); return; }
+  const r = await api(`/api/sections_progress?sections=${mySections}`);
+  const online = r.sections.filter(x => x.online).length;
+  el.textContent = `${online}/${r.sections.length}`;
+  el.title = `${online} of ${r.sections.length} players online`;
+  el.classList.remove('d-none');
 }
 
 // ---------- multiplayer progress modal (polls every 2s while open) ----------
@@ -370,11 +383,15 @@ async function refreshMultiplayer() {
     const kickBtn = (isHost && !isMe)
       ? `<button class="btn btn-danger-ghost btn-sm w-100" onclick="kickPlayer(${s.section})">${icon('user-x')}Kick</button>`
       : '';
+    const presence = s.online
+      ? '<span class="mp-presence on" title="Online"></span>'
+      : `<span class="mp-presence" title="${s.seen_ago != null ? 'Last seen ' + agoText(s.seen_ago) : 'Nobody in this slot yet'}"></span>`;
+    const helpTag = s.helping ? `<span class="mp-help">→ P${s.helping}</span>` : '';
     card.innerHTML = `
-      <div class="mp-card-head"><span class="mp-swatch"></span>Player ${s.section}${youTag}</div>
+      <div class="mp-card-head">${presence}Player ${s.section}${youTag}${helpTag}</div>
       <div class="mp-stat">${s.reviewed} / ${s.total} &middot; ${pct}%</div>
       <div class="mp-bar-wrap"><div class="mp-bar-fill" style="width:${pct}%"></div></div>
-      <div class="mp-current">${s.current ? escapeHtml(s.current) : 'all done'}</div>
+      <div class="mp-current">${s.current ? escapeHtml(s.current) : 'all done'}${!s.online ? ' · ' + (s.seen_ago != null ? 'seen ' + agoText(s.seen_ago) : 'empty slot') : ''}</div>
       ${kickBtn}
     `;
     cards.appendChild(card);
@@ -388,6 +405,12 @@ async function refreshMultiplayer() {
       : 'Solo mode right now — ask whoever is running the server to add more players.';
     cards.appendChild(hint);
   }
+}
+
+function agoText(sec) {
+  if (sec < 60) return `${sec}s ago`;
+  if (sec < 3600) return `${Math.round(sec / 60)}m ago`;
+  return `${Math.round(sec / 3600)}h ago`;
 }
 
 async function kickPlayer(section) {
@@ -532,7 +555,44 @@ async function refreshState() {
   }
   renderStrip(s.categories);
   preloadUpcoming(s.upcoming || []);
+  renderUpNext(s.upcoming || []);
+  updateHelping(s.helping);
   if (bulkMode) loadBulkGrid();
+}
+
+// auto-balance: the server hands you part of someone else's section once
+// yours is done -- say so, so it isn't confusing that the photos changed
+let lastHelping = null;
+function updateHelping(helping) {
+  const el = document.getElementById('helpingBadge');
+  el.classList.toggle('d-none', !helping);
+  if (helping) el.textContent = `helping P${helping}`;
+  if (helping && helping !== lastHelping) setStatus(`Your part is done — now helping Player ${helping}`);
+  lastHelping = helping || null;
+}
+
+// "Next" filmstrip under the photo
+function renderUpNext(upcoming) {
+  const wrap = document.getElementById('upNext');
+  const strip = document.getElementById('upNextStrip');
+  wrap.classList.toggle('d-none', !upcoming.length);
+  const key = upcoming.join('|');
+  if (strip.dataset.key === key) return;  // unchanged -- don't touch the DOM
+  strip.dataset.key = key;
+  strip.innerHTML = '';
+  for (const f of upcoming) {
+    const img = document.createElement('img');
+    img.src = `/api/photo/${encodeURIComponent(f)}?size=200`;
+    img.loading = 'lazy';
+    img.title = f;
+    // real mouse only -- on touch screens a tap fires a fake mouseenter
+    // with no mouseleave, which left the preview stuck on screen
+    img.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') showHoverPreview(f, e); });
+    img.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') positionHoverPreview(e); });
+    img.addEventListener('pointerleave', hideHoverPreview);
+    img.addEventListener('click', () => { hideHoverPreview(); openLightbox(f); });
+    strip.appendChild(img);
+  }
 }
 
 function formatBytes(n) {
@@ -577,12 +637,14 @@ function buildCategoryCard(c) {
   card.className = 'cat-card';
   card.onclick = (e) => {
     if (e.target.closest('.mini-btns')) return;
-    if (bulkMode) bulkAssignToCategory(c.name);
-    else assign(c.name);
+    fileIntoCategory(c.name);
   };
-  card.addEventListener('mouseenter', (e) => showHoverPreview(c.thumb, e));
-  card.addEventListener('mousemove', positionHoverPreview);
-  card.addEventListener('mouseleave', hideHoverPreview);
+  // real mouse only (touch gets the long-press preview below instead)
+  card.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse') showHoverPreview(stripState[c.name] ? stripState[c.name].thumb : c.thumb, e);
+  });
+  card.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') positionHoverPreview(e); });
+  card.addEventListener('pointerleave', hideHoverPreview);
   // touchscreens have no hover -- hold the card to preview it instead of tapping straight through
   let touchPreviewTimer = null, touchPreviewShown = false;
   card.addEventListener('touchstart', (e) => {
@@ -612,8 +674,10 @@ function buildCategoryCard(c) {
 
   card.innerHTML = `
     ${thumbHtml}
-    <div class="cat-meta"><span class="cat-name"></span><span class="cat-count"></span></div>
+    <span class="cat-key"></span>
+    <div class="cat-meta"><span class="cat-name"></span><span class="cat-pin-mark">${icon('pin', 'ico ico-xs')}</span><span class="cat-count"></span></div>
     <div class="mini-btns">
+      <button class="icon-btn pin-btn" onclick="togglePin('${escapeJs(c.name)}')" title="Pin to top">${icon('pin')}</button>
       <button class="icon-btn" onclick="openFolder('${escapeJs(c.name)}')" title="Open in Explorer">${icon('folder')}</button>
       <button class="icon-btn" onclick="renameCategory('${escapeJs(c.name)}')" title="Rename">${icon('pencil')}</button>
       <button class="icon-btn danger" onclick="deleteCategory('${escapeJs(c.name)}')" title="Delete whole category (back to unsorted)">${icon('trash')}</button>
@@ -624,14 +688,63 @@ function buildCategoryCard(c) {
   nameEl.title = c.name;
   const labelEl = card.querySelector('.cat-count');
   labelEl.textContent = c.count;
+  card.dataset.name = c.name;
+  card.dataset.search = (c.name + ' ' + categoryLabel(c.name)).toLowerCase();
+  card.classList.toggle('pinned', getPins().includes(c.name));
 
   return {el: card, labelEl, thumb: c.thumb, count: c.count};
 }
 
 let stripState = {};       // category name -> {el, labelEl, thumb, count}
 let stripOrderCache = [];  // category names, in display order
+let lastCategories = [];
+
+// ---------- pinned categories (per device) ----------
+function getPins() {
+  try { return JSON.parse(localStorage.getItem('pinnedCats') || '[]'); } catch (e) { return []; }
+}
+function togglePin(name) {
+  const pins = getPins();
+  const i = pins.indexOf(name);
+  if (i >= 0) pins.splice(i, 1); else pins.push(name);
+  localStorage.setItem('pinnedCats', JSON.stringify(pins));
+  stripOrderCache = [];  // force a rebuild in the new order
+  renderStrip(lastCategories);
+  setStatus(i >= 0 ? `Unpinned ${categoryLabel(name)}` : `Pinned ${categoryLabel(name)} to the top`);
+}
+function withPinsFirst(categories) {
+  const pins = getPins();
+  const pinned = pins.map(n => categories.find(c => c.name === n)).filter(Boolean);
+  return pinned.concat(categories.filter(c => !pins.includes(c.name)));
+}
+
+// ---------- category search + number-key targets ----------
+let keyTargets = [];  // category names bound to keys 1..9, in on-screen order
+function applyCategoryFilter() {
+  const q = document.getElementById('catSearch').value.trim().toLowerCase();
+  const cards = document.querySelectorAll('#stripOuter .cat-card');
+  keyTargets = [];
+  for (const card of cards) {
+    const match = !q || card.dataset.search.includes(q);
+    card.classList.toggle('filtered-out', !match);
+    const keyEl = card.querySelector('.cat-key');
+    if (match && keyTargets.length < 9 && card.dataset.name !== 'trash') {
+      keyTargets.push(card.dataset.name);
+      keyEl.textContent = keyTargets.length;
+    } else {
+      keyEl.textContent = card.dataset.name === 'trash' ? '0' : '';
+    }
+    card.classList.toggle('top-match', !!q && match && keyTargets[0] === card.dataset.name);
+  }
+}
+function fileIntoCategory(name) {
+  if (bulkMode) bulkAssignToCategory(name);
+  else assign(name);
+}
 
 function renderStrip(categories) {
+  lastCategories = categories;
+  categories = withPinsFirst(categories);
   const outer = document.getElementById('stripOuter');
   const select = document.getElementById('bulkCategorySelect');
 
@@ -678,6 +791,7 @@ function renderStrip(categories) {
         prev.thumb = c.thumb;
       }
     }
+    applyCategoryFilter();
     return;
   }
 
@@ -693,6 +807,7 @@ function renderStrip(categories) {
     stripState[c.name] = card;
   }
   outer.scrollLeft = scrollPos;
+  applyCategoryFilter();
 }
 
 function escapeJs(s) { return s.replace(/'/g, "\\'"); }
@@ -721,10 +836,11 @@ function hideHoverPreview() {
 }
 
 // ---------- lightbox ----------
-function openLightbox() {
-  if (!currentFile) return;
-  document.getElementById('lightboxImg').src = `/api/photo/${encodeURIComponent(currentFile)}?size=2400`;
-  new bootstrap.Modal(document.getElementById('lightboxModal')).show();
+function openLightbox(file) {
+  file = (typeof file === 'string') ? file : currentFile;
+  if (!file) return;
+  document.getElementById('lightboxImg').src = `/api/photo/${encodeURIComponent(file)}?size=2400`;
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('lightboxModal')).show();
 }
 
 // ---------- drag and drop of the current photo ----------
@@ -735,7 +851,8 @@ document.getElementById('photo').addEventListener('dragstart', (e) => {
 // ---------- actions ----------
 async function assign(category) {
   if (!currentFile || !canAct()) return;
-  await apiPost('/api/assign', {category});
+  const r = await apiPost('/api/assign', {category, file: currentFile});
+  if (r.ok === false) setStatus(r.error || 'Could not file that photo.');
   await refreshState();
 }
 
@@ -748,14 +865,15 @@ async function customCategory() {
     await bulkAssignToCategory(name);
     return;
   }
-  if (!canAct()) return;
-  await apiPost('/api/assign', {category: name});
+  if (!canAct() || !currentFile) return;
+  const r = await apiPost('/api/assign', {category: name, file: currentFile});
+  if (r.ok === false) setStatus(r.error || 'Could not file that photo.');
   await refreshState();
 }
 
 async function skip() {
   if (!canAct()) return;
-  await apiPost('/api/skip', {});
+  await apiPost('/api/skip', {file: currentFile});
   await refreshState();
 }
 
@@ -831,16 +949,55 @@ async function loadBulkGrid() {
   grid.innerHTML = '';
   bulkSelected.clear();
   updateBulkSelectedCount();
+  bulkBursts = r.bursts || [];
+  const burstOf = {};
+  bulkBursts.forEach((g, i) => g.forEach((f, j) => { burstOf[f] = {i, first: j === 0, last: j === g.length - 1, size: g.length}; }));
   for (const fname of r.files) {
     const wrap = document.createElement('div');
     wrap.className = 'bulk-thumb';
     wrap.dataset.fname = fname;
     wrap.innerHTML = `<img src="/api/photo/${encodeURIComponent(fname)}?size=220" loading="lazy" onclick="toggleBulkSelect('${escapeJs(fname)}')">`;
+    const b = burstOf[fname];
+    if (b) {
+      // a run of shots taken <= 2s apart: tinted underline across the run,
+      // plus a chip on the first one that selects the whole burst
+      wrap.classList.add('in-burst', b.i % 2 ? 'burst-b' : 'burst-a');
+      if (b.first) wrap.classList.add('burst-first');
+      if (b.last) wrap.classList.add('burst-last');
+      if (b.first) {
+        const chip = document.createElement('button');
+        chip.className = 'burst-chip';
+        chip.title = 'Select this whole burst';
+        chip.innerHTML = `${icon('burst', 'ico ico-xs')}${b.size}`;
+        chip.addEventListener('pointerdown', (e) => e.stopPropagation());
+        chip.addEventListener('click', (e) => { e.stopPropagation(); selectBurst(b.i); });
+        wrap.appendChild(chip);
+      }
+    }
     grid.appendChild(wrap);
   }
+  const hint = document.getElementById('burstHint');
+  hint.classList.toggle('d-none', !bulkBursts.length);
+  hint.textContent = bulkBursts.length ? `${bulkBursts.length} burst${bulkBursts.length > 1 ? 's' : ''} found — click the stack chip to grab one` : '';
   if (!r.files.length) {
     grid.innerHTML = '<div class="strip-empty">Nothing left to sort in your section right now.</div>';
   }
+}
+
+let bulkBursts = [];
+function selectBurst(i) {
+  const group = bulkBursts[i] || [];
+  const allIn = group.every(f => bulkSelected.has(f));
+  for (const f of group) {
+    const el = document.querySelector(`.bulk-thumb[data-fname="${CSS.escape(f)}"]`);
+    if (allIn) { bulkSelected.delete(f); el && el.classList.remove('selected'); }
+    else { bulkSelected.add(f); el && el.classList.add('selected'); }
+  }
+  updateBulkSelectedCount();
+}
+function selectAllBulk() {
+  document.querySelectorAll('.bulk-thumb').forEach(el => { bulkSelected.add(el.dataset.fname); el.classList.add('selected'); });
+  updateBulkSelectedCount();
 }
 
 function toggleBulkSelect(fname) {
@@ -974,7 +1131,7 @@ async function bulkAssignToCategory(category) {
   }
   const r = await api('/api/bulk_assign', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({category, files: Array.from(bulkSelected)})
+    body: JSON.stringify({category, files: Array.from(bulkSelected), section: mySection, sections: mySections})
   });
   setStatus(`Filed ${r.count} photos into ${category}.`);
   await refreshState();
@@ -1058,3 +1215,169 @@ setupBulkDragSelect();
 bootApp();
 startCategoryAutoSync();
 startSessionTimer();
+
+
+// ---------- keyboard shortcuts ----------
+function isTyping(e) {
+  const t = e.target;
+  return t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+}
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const search = document.getElementById('catSearch');
+
+  if (e.target === search) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (keyTargets[0]) fileIntoCategory(keyTargets[0]);
+      search.value = ''; applyCategoryFilter(); search.blur();
+    } else if (e.key === 'Escape') {
+      search.value = ''; applyCategoryFilter(); search.blur();
+    }
+    return;
+  }
+  if (isTyping(e)) return;
+  const modalOpen = document.querySelector('.modal.show');
+  if (modalOpen) {
+    // Bootstrap only sees Esc when focus is inside the dialog; if focus fell
+    // back to <body> (e.g. the button you clicked got disabled) close it here
+    if (e.key === 'Escape' && modalOpen.dataset.bsKeyboard !== 'false' && !modalOpen.contains(document.activeElement)) {
+      const inst = bootstrap.Modal.getInstance(modalOpen);
+      if (inst) inst.hide();
+    }
+    return;
+  }
+
+  const k = e.key;
+  if (k >= '1' && k <= '9') {
+    const name = keyTargets[Number(k) - 1];
+    if (name) { e.preventDefault(); fileIntoCategory(name); }
+  } else if (k === '0') {
+    e.preventDefault(); fileIntoCategory('trash');
+  } else if (k === 's' || k === 'S') {
+    e.preventDefault(); skip();
+  } else if (k === 'z' || k === 'Z' || k === 'u' || k === 'U') {
+    e.preventDefault(); undo();
+  } else if (k === 'n' || k === 'N') {
+    e.preventDefault(); customCategory();
+  } else if (k === '/') {
+    e.preventDefault(); search.focus(); search.select();
+  } else if (k === 'b' || k === 'B') {
+    e.preventDefault(); toggleBulkMode();
+  } else if ((k === 'a' || k === 'A') && bulkMode) {
+    e.preventDefault(); selectAllBulk();
+  } else if (k === 'f' || k === 'F') {
+    if (!bulkMode) { e.preventDefault(); openLightbox(); }
+  } else if (k === 'l' || k === 'L') {
+    e.preventDefault(); toggleLayout();
+  } else if (k === '?') {
+    e.preventDefault(); bootstrap.Modal.getOrCreateInstance(document.getElementById('shortcutsModal')).show();
+  } else if (k === 'Escape') {
+    if (bulkMode) deselectAllBulk();
+  }
+});
+document.getElementById('catSearch').addEventListener('input', applyCategoryFilter);
+
+// ---------- stats & export ----------
+function barRow(label, value, max, color) {
+  const pct = max ? Math.round(value / max * 100) : 0;
+  return `<div class="bar-row"><span class="bar-label" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+    <span class="bar-track"><span class="bar-fill" style="width:${pct}%;${color ? 'background:' + color : ''}"></span></span>
+    <span class="bar-val">${value}</span></div>`;
+}
+document.getElementById('exportModal').addEventListener('show.bs.modal', async () => {
+  const r = await api('/api/stats');
+  const pct = r.total ? Math.round(r.reviewed / r.total * 100) : 0;
+  document.getElementById('statTiles').innerHTML = [
+    ['Reviewed', `${r.reviewed}<small> / ${r.total}</small>`],
+    ['Done', `${pct}%`],
+    ['Categories', r.categories.filter(c => c.count).length],
+    ['Pace', r.per_hour ? `${r.per_hour}<small>/hr</small>` : '–'],
+  ].map(([k, v]) => `<div class="stat-tile"><div class="stat-k">${k}</div><div class="stat-v">${v}</div></div>`).join('');
+  const cats = r.categories.filter(c => c.count).sort((a, b) => b.count - a.count);
+  const maxC = Math.max(1, ...cats.map(c => c.count));
+  document.getElementById('statCats').innerHTML = cats.length
+    ? cats.map(c => barRow(categoryLabel(c.name), c.count, maxC)).join('')
+    : '<div class="hint">Nothing filed yet.</div>';
+  const maxP = Math.max(1, ...r.players.map(p => p.count));
+  document.getElementById('statPlayers').innerHTML = r.players.length
+    ? r.players.map(p => barRow(p.section ? `Player ${p.section}` : 'Unknown (before logging)', p.count, maxP,
+        p.section ? SECTION_COLORS[(p.section - 1) % SECTION_COLORS.length] : 'var(--text-4)')).join('')
+    : '<div class="hint">Nothing filed yet.</div>';
+  document.getElementById('zipList').innerHTML = cats.length
+    ? cats.map(c => `<a class="zip-item" href="/api/export_zip/${encodeURIComponent(c.name)}" download>
+        ${icon('download')}<span class="zip-name">${escapeHtml(categoryLabel(c.name))}</span><span class="zip-count">${c.count}</span></a>`).join('')
+    : '<div class="hint">Nothing to zip yet.</div>';
+});
+
+// ---------- duplicates ----------
+async function loadMulti() {
+  const r = await api('/api/duplicates/multi');
+  const list = document.getElementById('multiList');
+  document.getElementById('fixMultiBtn').classList.toggle('d-none', !r.items.length);
+  if (!r.items.length) { list.innerHTML = `<div class="ok-line">${icon('check')}No photo is in more than one folder.</div>`; return; }
+  list.innerHTML = r.items.map(it => `
+    <div class="dupe-row">
+      <img src="/api/photo/${encodeURIComponent(it.file)}?size=120" loading="lazy" onclick="openLightbox('${escapeJs(it.file)}')">
+      <div class="dupe-main">
+        <div class="dupe-file">${escapeHtml(it.file)}</div>
+        <div class="dupe-tags">${it.folders.map(f => `<span class="chip ${f === it.recorded ? 'chip-accent' : ''}">${escapeHtml(categoryLabel(f))}</span>`).join('')}</div>
+      </div>
+      ${it.recorded && it.folders.includes(it.recorded)
+        ? `<button class="btn btn-ghost btn-sm" onclick="fixMulti('${escapeJs(it.file)}')">Keep ${escapeHtml(categoryLabel(it.recorded))}</button>`
+        : '<span class="hint">not filed — remove by hand</span>'}
+    </div>`).join('');
+}
+async function fixMulti(file) {
+  const r = await api('/api/duplicates/fix_multi', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(file ? {file} : {})
+  });
+  setStatus(`Removed ${r.removed} stray cop${r.removed === 1 ? 'y' : 'ies'}.`);
+  loadMulti(); refreshState();
+}
+
+let lookalikePoll = null;
+async function startLookalike() {
+  await api('/api/lookalike/start', {method: 'POST'});
+  document.getElementById('lookalikeBtn').disabled = true;
+  pollLookalike();
+}
+async function pollLookalike() {
+  clearTimeout(lookalikePoll);
+  const r = await api('/api/lookalike');
+  const prog = document.getElementById('lookalikeProgress');
+  prog.classList.toggle('d-none', !r.running);
+  if (r.running) {
+    const pct = r.total ? Math.round(r.done / r.total * 100) : 0;
+    document.getElementById('lookalikeFill').style.width = pct + '%';
+    document.getElementById('lookalikeText').textContent = `Scanning ${r.done} / ${r.total}…`;
+    lookalikePoll = setTimeout(pollLookalike, 600);
+    return;
+  }
+  document.getElementById('lookalikeBtn').disabled = false;
+  renderLookalike(r);
+}
+function renderLookalike(r) {
+  const list = document.getElementById('lookalikeList');
+  if (r.error) { list.innerHTML = `<div class="hint">Scan failed: ${escapeHtml(r.error)}</div>`; return; }
+  if (!r.groups) { list.innerHTML = ''; return; }
+  if (!r.groups.length) { list.innerHTML = `<div class="ok-line">${icon('check')}No look-alike shots found.</div>`; return; }
+  list.innerHTML = `<div class="hint mb-2">${r.groups.length} group${r.groups.length > 1 ? 's' : ''}. Click a photo to view it full-size; the trash button files it into trash.</div>` +
+    r.groups.map(g => `<div class="look-group">${g.map(it => `
+      <div class="look-item">
+        <img src="/api/photo/${encodeURIComponent(it.file)}?size=220" loading="lazy" onclick="openLightbox('${escapeJs(it.file)}')" title="${escapeHtml(it.file)}">
+        <div class="look-meta">
+          <span class="look-cat ${it.category ? '' : 'unsorted'}">${escapeHtml(it.category ? categoryLabel(it.category) : 'unsorted')}</span>
+          ${it.category === 'trash' ? '' : `<button class="icon-btn danger" title="Move to trash" onclick="trashPhoto('${escapeJs(it.file)}')">${icon('trash')}</button>`}
+        </div>
+      </div>`).join('')}</div>`).join('');
+}
+async function trashPhoto(file) {
+  await apiPost('/api/reassign', {file, category: 'trash'});
+  setStatus(`${file} → trash`);
+  const r = await api('/api/lookalike');
+  renderLookalike(r);
+  refreshState();
+}
+document.getElementById('dupesModal').addEventListener('show.bs.modal', () => { loadMulti(); pollLookalike(); });
+document.getElementById('dupesModal').addEventListener('hidden.bs.modal', () => clearTimeout(lookalikePoll));

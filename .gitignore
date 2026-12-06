@@ -10,3 +10,5 @@ sorted/
 manual_progress.json
 skipped.json
 multiplayer_room.json
+filed_log.json
+image_hashes.json

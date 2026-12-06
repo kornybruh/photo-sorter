@@ -91,3 +91,72 @@ def partition_slice(files, section, sections):
         start += base + (1 if i <= rem else 0)
     length = base + (1 if section <= rem else 0)
     return files[start:start + length]
+
+
+def undecided_in(slice_, progress):
+    return [f for f in slice_ if f not in progress]
+
+
+def work_queue(files, progress, section, sections):
+    """The list of files this player should work through, and which section
+    they're helping (None when working their own).
+
+    Auto-balance: once your own section has nothing undecided left, you get
+    handed part of whoever has the most left. Finished players are spread
+    over the busiest sections round-robin; a section with h helpers has its
+    remaining photos cut into h+1 chunks -- the owner keeps working from the
+    front as usual, each helper starts at the front of their own chunk -- so
+    nobody lands on the same photo until the very end. Fully deterministic
+    from progress alone, so every endpoint agrees without extra state.
+    """
+    mine = partition_slice(files, section, sections)
+    if sections <= 1:
+        return mine, None
+    left = {s: undecided_in(partition_slice(files, s, sections), progress)
+            for s in range(1, sections + 1)}
+    if left[section]:
+        return mine, None
+    finished = [s for s in range(1, sections + 1) if not left[s]]
+    # need at least 2 left, or a helper would just collide with the owner
+    donors = sorted((s for s in left if len(left[s]) >= 2),
+                    key=lambda s: (-len(left[s]), s))
+    if not donors:
+        return mine, None
+    helpers = {d: [] for d in donors}
+    for i, s in enumerate(finished):
+        helpers[donors[i % len(donors)]].append(s)
+    for d, hs in helpers.items():
+        if section in hs:
+            rem = left[d]
+            k = len(hs) + 1
+            j = hs.index(section) + 1
+            chunk = rem[len(rem) * j // k: len(rem) * (j + 1) // k] or rem[-1:]
+            return chunk, d
+    return mine, None
+
+
+def group_lookalikes(names, hashes, threshold=6, window=4):
+    """Group near-identical photos by perceptual-hash distance. Only compares
+    each photo with the few before it in filename order (= shooting order
+    for camera files), which is where bursts / re-takes live, and keeps it
+    O(n) instead of comparing every pair."""
+    parent = {n: n for n in names}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for i, a in enumerate(names):
+        ha = hashes.get(a)
+        if ha is None:
+            continue
+        for b in names[max(0, i - window):i]:
+            hb = hashes.get(b)
+            if hb is not None and bin(ha ^ hb).count("1") <= threshold:
+                parent[find(a)] = find(b)
+    groups = {}
+    for n in names:
+        groups.setdefault(find(n), []).append(n)
+    return [g for g in groups.values() if len(g) > 1]

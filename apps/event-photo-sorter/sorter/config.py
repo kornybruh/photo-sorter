@@ -19,15 +19,21 @@ SORTED_DIR = None
 PROGRESS_FILE = None
 SKIPPED_FILE = None
 ROOM_FILE = None
+LOG_FILE = None
+HASH_FILE = None
 
 
 def set_active_folder(path):
-    global SRC, SORTED_DIR, PROGRESS_FILE, SKIPPED_FILE, ROOM_FILE
+    global SRC, SORTED_DIR, PROGRESS_FILE, SKIPPED_FILE, ROOM_FILE, LOG_FILE, HASH_FILE
     SRC = os.path.abspath(path)
     SORTED_DIR = os.path.join(SRC, "sorted")
     PROGRESS_FILE = os.path.join(SORTED_DIR, "manual_progress.json")
     SKIPPED_FILE = os.path.join(SORTED_DIR, "skipped.json")
     ROOM_FILE = os.path.join(SORTED_DIR, "multiplayer_room.json")
+    # who filed what, and when (for the export CSV + per-player stats)
+    LOG_FILE = os.path.join(SORTED_DIR, "filed_log.json")
+    # cached image fingerprints for the look-alike scan
+    HASH_FILE = os.path.join(SORTED_DIR, "image_hashes.json")
     os.makedirs(SORTED_DIR, exist_ok=True)
     try:
         with open(LAST_FOLDER_FILE, "w", encoding="utf-8") as f:

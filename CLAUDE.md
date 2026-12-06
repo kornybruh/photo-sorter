@@ -39,23 +39,32 @@ apps/event-photo-sorter/
     │                        <path>/sorted/ and remembers the choice in
     │                        last_folder.json (next to the app, not inside the
     │                        photo folder) for next launch.
-    ├── storage.py             load/save for the three small JSON files that
-    │                        live in <folder>/sorted/: manual_progress.json
+    ├── storage.py             load/save for the small JSON files that live in
+    │                        <folder>/sorted/: manual_progress.json
     │                        (filename -> category), skipped.json (set of
-    │                        temporarily-skipped filenames), and
+    │                        temporarily-skipped filenames),
     │                        multiplayer_room.json (room size, which client_id
-    │                        is assigned to which section, and each section's
-    │                        most-recently-assigned file for Undo scoping).
+    │                        is assigned to which section, each section's
+    │                        most-recently-assigned file for Undo scoping, and
+    │                        last_seen heartbeats for "who's online"),
+    │                        filed_log.json (filename -> which player filed it
+    │                        and when; feeds the CSV export + per-player stats)
+    │                        and image_hashes.json (cached perceptual hashes
+    │                        for the look-alike scan).
     ├── photos.py              list_files(), fast_open() (JPEG draft-mode
     │                        decoding so large photos don't fully decode just
     │                        for a thumbnail), and get_photo_info() (EXIF:
-    │                        camera, ISO, aperture, focal length, date, size).
+    │                        camera, ISO, aperture, focal length, date, size),
+    │                        dhash() for look-alikes and capture_time() for
+    │                        burst grouping in bulk mode.
     ├── logic.py               Pure logic with no I/O side effects beyond
     │                        reading config: category listing/sorting
     │                        (existing_categories, always appends "trash" and
     │                        always sorts it last), the undecided-photo queue
-    │                        (first_undecided), and splitting the file list
-    │                        across players (get_partition, partition_slice).
+    │                        (first_undecided), splitting the file list
+    │                        across players (get_partition, partition_slice),
+    │                        auto-balance (work_queue) and look-alike grouping
+    │                        (group_lookalikes).
     ├── network.py             get_lan_ip() and get_local_addresses()
     │                        (LOCAL_ADDRESSES) -- used to tell "this request
     │                        came from the host machine itself" apart from
@@ -65,8 +74,10 @@ apps/event-photo-sorter/
     │                        JSON API (state, assign, bulk_assign, skip, undo,
     │                        rename, delete_category, sync, clear_all, join,
     │                        sections_progress, photo/photo_info, folder
-    │                        picker). This is the biggest file and the one
-    │                        most feature work touches.
+    │                        picker, reassign, export.csv / export_zip / stats,
+    │                        duplicates + background look-alike scan). This is
+    │                        the biggest file and the one most feature work
+    │                        touches.
     ├── templates/index.html   Page markup only. No inline <style> or <script>
     │                        blocks -- everything is in static/.
     └── static/
@@ -113,6 +124,16 @@ server restart doesn't scramble anyone's assignment or Undo scoping. See the
 a real bug here once where everyone joining while `sections==1` collided
 onto section 1 via a bad modulo fallback; the fix was to return
 `{"room_full": true}` instead of silently doubling someone up.
+
+**Auto-balance: a player's queue isn't always their own section.**
+`logic.work_queue()` decides what each player works on: their own slice
+until it has nothing undecided left, then a chunk of the busiest section's
+remaining photos (owner keeps the front, helpers get later chunks). It's
+computed purely from progress, so `/api/state`, `/api/assign`, `/api/skip`,
+`/api/undecided_list` and `/api/sections_progress` all agree without extra
+state. Because "your next photo" can shift between page load and click,
+assign/skip take the `file` the client is actually showing and reject it
+(409) if someone already filed it -- keep sending `file` from the frontend.
 
 **Host-only actions** (Clear All, the folder picker, setting room size) are
 gated by checking `request.remote_addr` against `network.LOCAL_ADDRESSES`,

@@ -55,6 +55,12 @@
   <symbol id="i-user-check" viewBox="0 0 24 24"><circle cx="10" cy="8.5" r="3.5"/><path d="M3.5 19.5c.7-3.2 3.3-5 6.5-5 1.4 0 2.7.3 3.8 1M15.5 17l2 2 4-4.5"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c.7-3.2 3.3-5 6.5-5s5.8 1.8 6.5 5"/></symbol>
   <symbol id="i-broadcast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.25-4.25"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8.5 4.5L12 13 3.5 8.5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></symbol>
+  <symbol id="i-burst" viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="12" rx="2"/><path d="M7 4h11a3 3 0 0 1 3 3v9"/></symbol>
   <symbol id="i-resize-h" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol>
 </svg>
 
@@ -87,13 +93,23 @@
       <div class="nav-label">Event</div>
       <button class="nav-link" id="multiplayerBtn" data-bs-toggle="modal" data-bs-target="#multiplayerModal" title="Multiplayer progress">
         <svg class="ico"><use href="#i-users"/></svg><span class="nav-text">Players</span>
+        <span id="onlineBadge" class="nav-meta d-none"></span>
         <span id="sectionBadge" class="nav-meta accent d-none"></span>
+      </button>
+      <button class="nav-link" data-bs-toggle="modal" data-bs-target="#exportModal" title="Stats &amp; export">
+        <svg class="ico"><use href="#i-download"/></svg><span class="nav-text">Export</span>
+      </button>
+      <button class="nav-link" data-bs-toggle="modal" data-bs-target="#dupesModal" title="Duplicates">
+        <svg class="ico"><use href="#i-layers"/></svg><span class="nav-text">Duplicates</span>
       </button>
       <button class="nav-link" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Settings">
         <svg class="ico"><use href="#i-gear"/></svg><span class="nav-text">Settings</span>
       </button>
       <button class="nav-link" data-bs-toggle="modal" data-bs-target="#helpModal" title="Help">
         <svg class="ico"><use href="#i-help"/></svg><span class="nav-text">Help</span>
+      </button>
+      <button class="nav-link" id="shortcutsNav" data-bs-toggle="modal" data-bs-target="#shortcutsModal" title="Keyboard shortcuts (?)">
+        <svg class="ico"><use href="#i-keyboard"/></svg><span class="nav-text">Shortcuts</span><kbd class="nav-kbd">?</kbd>
       </button>
     </nav>
 
@@ -162,6 +178,10 @@
                   <button class="icon-btn glass" onclick="event.stopPropagation(); changePhotoSize(6)" title="Bigger preview"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
                 </div>
               </div>
+              <div id="upNext" class="d-none">
+                <span class="up-label">Next</span>
+                <div id="upNextStrip"></div>
+              </div>
             </div>
 
             <div id="bulkView" class="d-none">
@@ -170,6 +190,7 @@
                 <select id="bulkCategorySelect" class="form-select form-select-sm"></select>
                 <button class="btn btn-primary btn-sm" onclick="bulkAssignSelected()"><svg class="ico ico-sm"><use href="#i-check-all"/></svg>Assign</button>
                 <button class="btn btn-secondary btn-sm" onclick="deselectAllBulk()"><svg class="ico ico-sm"><use href="#i-x"/></svg>Deselect</button>
+                <span id="burstHint" class="hint d-none"></span>
                 <button class="btn btn-ghost btn-sm" onclick="loadBulkGrid()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>Refresh</button>
                 <span class="bulk-bar-spacer"></span>
                 <button class="icon-btn" onclick="changeBulkThumbSize(-20)" title="Smaller thumbnails"><svg class="ico ico-sm"><use href="#i-minus"/></svg></button>
@@ -183,6 +204,7 @@
           <div class="action-bar toolbar">
             <div class="action-hint">
               <span class="action-mode" id="stageTitle">One by one</span>
+              <span id="helpingBadge" class="chip chip-accent d-none"></span>
               <span class="action-sub" id="stageHint">Click a category, or drag the photo onto one</span>
             </div>
             <div class="action-btns">
@@ -202,6 +224,11 @@
           <div class="panel-head toolbar">
             <span class="zone-title">Categories <small id="catCount"></small></span>
             <button class="btn btn-primary btn-sm" onclick="customCategory()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>New</button>
+          </div>
+          <div class="panel-search">
+            <svg class="ico ico-sm"><use href="#i-search"/></svg>
+            <input type="text" id="catSearch" placeholder="Search categories" autocomplete="off" spellcheck="false">
+            <kbd>/</kbd>
           </div>
           <div id="stripOuter"></div>
           <div id="stripResizeHandle" title="Drag to resize the category thumbnails"></div>
@@ -390,6 +417,110 @@
   </div>
 </div>
 
+<!-- Export / stats modal -->
+<div class="modal fade" id="exportModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title"><svg class="ico ico-sm"><use href="#i-download"/></svg>Stats &amp; export</div>
+        <button type="button" class="icon-btn" data-bs-dismiss="modal" aria-label="Close"><svg class="ico ico-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body d-flex flex-column gap-3">
+        <div class="stat-tiles" id="statTiles"></div>
+        <div class="grid-2">
+          <div class="inset">
+            <div class="field-label">By category</div>
+            <div id="statCats" class="bar-list"></div>
+          </div>
+          <div class="inset">
+            <div class="field-label">By player</div>
+            <div id="statPlayers" class="bar-list"></div>
+          </div>
+        </div>
+        <div class="inset">
+          <div class="inset-row">
+            <div>
+              <div class="field-label mb-0">CSV summary</div>
+              <div class="hint">One row per photo: filename, category, which player filed it, when.</div>
+            </div>
+            <a class="btn btn-primary btn-sm" href="/api/export.csv" download><svg class="ico ico-sm"><use href="#i-download"/></svg>Download CSV</a>
+          </div>
+        </div>
+        <div class="inset">
+          <div class="field-label">Download a category as a zip</div>
+          <div class="hint mb-2">Zips the sorted copies. Big categories take a moment to start.</div>
+          <div id="zipList" class="zip-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Duplicates modal -->
+<div class="modal fade" id="dupesModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title"><svg class="ico ico-sm"><use href="#i-layers"/></svg>Duplicates</div>
+        <button type="button" class="icon-btn" data-bs-dismiss="modal" aria-label="Close"><svg class="ico ico-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body d-flex flex-column gap-3">
+        <div class="inset">
+          <div class="inset-row mb-2">
+            <div>
+              <div class="field-label mb-0">Same photo in 2+ categories</div>
+              <div class="hint">Copies in <code>sorted/</code> folders that don't match where the photo was filed. Originals are never touched.</div>
+            </div>
+            <button class="btn btn-secondary btn-sm d-none" id="fixMultiBtn" onclick="fixMulti()"><svg class="ico ico-sm"><use href="#i-check"/></svg>Fix all</button>
+          </div>
+          <div id="multiList"></div>
+        </div>
+        <div class="inset">
+          <div class="inset-row mb-2">
+            <div>
+              <div class="field-label mb-0">Look-alike shots</div>
+              <div class="hint">Near-identical neighbouring photos (bursts, re-takes). First scan hashes every photo; later scans are quick.</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="lookalikeBtn" onclick="startLookalike()"><svg class="ico ico-sm"><use href="#i-search"/></svg>Scan</button>
+          </div>
+          <div id="lookalikeProgress" class="d-none"><div class="sys-meter-track"><div class="sys-meter-fill accent" id="lookalikeFill"></div></div><div class="hint mt-1" id="lookalikeText"></div></div>
+          <div id="lookalikeList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Shortcuts modal -->
+<div class="modal fade" id="shortcutsModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-title"><svg class="ico ico-sm"><use href="#i-keyboard"/></svg>Keyboard shortcuts</div>
+        <button type="button" class="icon-btn" data-bs-dismiss="modal" aria-label="Close"><svg class="ico ico-sm"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <div class="sc-group">Filing</div>
+        <div class="sc-row"><span>File into category 1–9 (numbers on the cards)</span><kbd>1</kbd></div>
+        <div class="sc-row"><span>File into trash</span><kbd>0</kbd></div>
+        <div class="sc-row"><span>Skip</span><kbd>S</kbd></div>
+        <div class="sc-row"><span>Undo</span><kbd>Z</kbd></div>
+        <div class="sc-row"><span>New category</span><kbd>N</kbd></div>
+        <div class="sc-group">Categories</div>
+        <div class="sc-row"><span>Search categories</span><kbd>/</kbd></div>
+        <div class="sc-row"><span>…then file into the top match</span><kbd>↵</kbd></div>
+        <div class="sc-row"><span>Clear search / deselect</span><kbd>Esc</kbd></div>
+        <div class="sc-group">View</div>
+        <div class="sc-row"><span>Toggle bulk select</span><kbd>B</kbd></div>
+        <div class="sc-row"><span>Select all (bulk)</span><kbd>A</kbd></div>
+        <div class="sc-row"><span>Full-size photo</span><kbd>F</kbd></div>
+        <div class="sc-row"><span>Switch layout</span><kbd>L</kbd></div>
+        <div class="sc-row"><span>This list</span><kbd>?</kbd></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Help modal -->
 <div class="modal fade" id="helpModal" tabindex="-1">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -419,6 +550,12 @@
               shows everyone's progress live.</li>
           <li><b>Layout</b> in the sidebar switches between the categories panel on the right (default), or a
               strip of categories above / below the photo. Drag the panel's left edge to make it wider.</li>
+          <li><b>Keyboard:</b> 1–9 file into the numbered categories, 0 is trash, S skip, Z undo, / searches
+              categories. Press <b>?</b> for the full list. Pin a category (pin icon on hover) to keep it at the top.</li>
+          <li>If you finish your part early you automatically start helping whoever has the most left — you get
+              a different chunk of their photos, so you won't both be on the same one.</li>
+          <li><b>Export</b> has stats, a CSV of everything, and zips per category. <b>Duplicates</b> finds photos
+              filed into two folders and near-identical shots.</li>
           <li>To sort a different event, pick a different folder from Settings — sorted output and progress live
               inside whichever folder you point it at.</li>
         </ul>

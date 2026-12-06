@@ -3,6 +3,7 @@ Everything that touches actual photo files: listing, fast decoding for
 previews/thumbnails, and pulling EXIF details.
 """
 import os
+from datetime import datetime
 
 from PIL import Image, ImageOps
 
@@ -99,3 +100,48 @@ def get_photo_info(path):
     except Exception:
         pass
     return info
+
+
+def dhash(path, size=8):
+    """64-bit difference hash: tiny grayscale thumbnail, one bit per
+    'is this pixel brighter than its right neighbour'. Near-identical shots
+    land a few bits apart even after re-encoding or slight exposure changes."""
+    img = fast_open(path, (size * 8, size * 8)).convert("L").resize((size + 1, size), Image.BILINEAR)
+    px = list(img.getdata())
+    bits = 0
+    for row in range(size):
+        for col in range(size):
+            left = px[row * (size + 1) + col]
+            right = px[row * (size + 1) + col + 1]
+            bits = (bits << 1) | (1 if left > right else 0)
+    return bits
+
+
+_capture_cache = {}
+
+
+def capture_time(path):
+    """EXIF capture time as a unix timestamp (None if missing). Cached per
+    (path, mtime) -- bulk mode asks for a couple hundred of these at once."""
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+    key = (path, mtime)
+    if key in _capture_cache:
+        return _capture_cache[key]
+    ts = None
+    try:
+        with Image.open(path) as img:
+            exif = img.getexif()
+            try:
+                raw = exif.get_ifd(0x8769).get(0x9003)
+            except Exception:
+                raw = None
+            raw = raw or exif.get(0x0132)
+            if raw:
+                ts = datetime.strptime(str(raw).strip()[:19], "%Y:%m:%d %H:%M:%S").timestamp()
+    except Exception:
+        pass
+    _capture_cache[key] = ts
+    return ts
